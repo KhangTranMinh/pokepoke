@@ -43,9 +43,10 @@ dependencies {
     implementation(projects.feature.favourite.impl)
     implementation(projects.feature.profile.api)
     implementation(projects.feature.profile.impl)
-    // The debug tool belongs to the dev / qa environments, never to prod (docs/design/build.md §4a, §5).
+    // The debug tool belongs to the dev / qa / stg environments, never to prod (docs/design/build.md §4a, §5).
     "devImplementation"(projects.debugtool)
     "qaImplementation"(projects.debugtool)
+    "stgImplementation"(projects.debugtool)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)

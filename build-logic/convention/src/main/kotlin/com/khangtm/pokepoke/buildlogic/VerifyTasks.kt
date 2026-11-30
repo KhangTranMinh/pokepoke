@@ -54,7 +54,7 @@ abstract class VerifyReleaseHasNoDebugToolTask : DefaultTask() {
         if (debugTool in releaseProjectPaths.get()) {
             throw GradleException(
                 "A prod variant (prodDebug / prodRelease) runtime classpath contains $debugTool. " +
-                    "Declare it with devImplementation / qaImplementation only (docs/design/build.md §4a, §5).",
+                    "Declare it with devImplementation / qaImplementation / stgImplementation only (docs/design/build.md §4a, §5).",
             )
         }
     }
@@ -91,7 +91,7 @@ internal fun Project.registerVerifyReleaseHasNoDebugTool() {
         debugToolPath.set(debugTool)
     }
     afterEvaluate {
-        // The prod flavor never has :debugtool (dev / qa have it on purpose), in either build type.
+        // The prod flavor never has :debugtool (dev / qa / stg have it on purpose), in either build type.
         fun root(name: String) = configurations.getByName(name).incoming.resolutionResult.rootComponent
         val paths = root("prodDebugRuntimeClasspath").zip(root("prodReleaseRuntimeClasspath")) { debug, release ->
             collectProjectPaths(debug) + collectProjectPaths(release)

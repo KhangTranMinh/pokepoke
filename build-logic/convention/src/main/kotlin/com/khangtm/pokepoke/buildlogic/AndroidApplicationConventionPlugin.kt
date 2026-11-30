@@ -53,7 +53,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 keyAlias = debugSigning.keyAlias
                 keyPassword = debugSigning.keyPassword
             }
-            // Flavor dev/qa/prod (dimension "env") chỉ khai báo ở pha 2; AGP ghép với build type để tạo variant.
+            // Flavor dev/qa/stg/prod (dimension "env") chỉ khai báo ở pha 2; AGP ghép với build type để tạo variant.
             flavorDimensions += "env"
             productFlavors {
                 create("dev") {
@@ -65,6 +65,11 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     dimension = "env"
                     applicationIdSuffix = ".qa"
                     versionNameSuffix = "-qa"
+                }
+                create("stg") {
+                    dimension = "env"
+                    applicationIdSuffix = ".stg"
+                    versionNameSuffix = "-stg"
                 }
                 create("prod") {
                     dimension = "env"
