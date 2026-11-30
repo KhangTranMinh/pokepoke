@@ -16,13 +16,13 @@ import com.khangtm.pokepoke.feature.favourite.impl.domain.FavouriteState
 import com.khangtm.pokepoke.feature.favourite.impl.domain.ObserveFavouriteStateUseCase
 import com.khangtm.pokepoke.ui.common.UiText
 import com.khangtm.pokepoke.ui.translation.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -52,14 +52,15 @@ class FavouriteViewModelTest {
     private fun items(vararg pokemon: com.khangtm.pokepoke.business.domain.pokemon.PokemonSummary) =
         AppResult.Success(FavouriteState.Items(pokemon.mapIndexed { i, p -> FavouritePokemon(p, (10 - i).toLong()) }))
 
-    private fun FavouriteViewModel.content() = uiState.value as FavouriteUiState.Content
+    private fun FavouriteViewModel.content() = uiState.value.content
+    private fun FavouriteViewModel.message() = uiState.value.message?.text
 
     @Test
     fun `logged out shows LoggedOut`() = runTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        assertEquals(FavouriteUiState.LoggedOut, vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.LoggedOut), vm.uiState.value)
     }
 
     @Test
@@ -68,7 +69,7 @@ class FavouriteViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        assertEquals(FavouriteUiState.Empty, vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Empty), vm.uiState.value)
     }
 
     @Test
@@ -77,7 +78,7 @@ class FavouriteViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        assertEquals(FavouriteUiState.Content(listOf(pikachu, bulbasaur)), vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu, bulbasaur))), vm.uiState.value)
     }
 
     @Test
@@ -87,11 +88,11 @@ class FavouriteViewModelTest {
 
         state.value = items(pikachu)
         advanceUntilIdle()
-        assertEquals(FavouriteUiState.Content(listOf(pikachu)), vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
 
         state.value = AppResult.Success(FavouriteState.LoggedOut)
         advanceUntilIdle()
-        assertEquals(FavouriteUiState.LoggedOut, vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.LoggedOut), vm.uiState.value)
     }
 
     @Test
@@ -99,7 +100,7 @@ class FavouriteViewModelTest {
         state.value = AppResult.Failure(AppError.Unknown())
         val vm = viewModel()
         advanceUntilIdle()
-        assertEquals(FavouriteUiState.Error(AppError.Unknown()), vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Error(AppError.Unknown())), vm.uiState.value)
         assertEquals(1, subscriptions)
 
         state.value = items(pikachu)
@@ -107,7 +108,7 @@ class FavouriteViewModelTest {
         advanceUntilIdle()
 
         assertEquals(2, subscriptions)
-        assertEquals(FavouriteUiState.Content(listOf(pikachu)), vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
     }
 
     @Test
@@ -118,7 +119,7 @@ class FavouriteViewModelTest {
 
         vm.onAction(FavouriteUiAction.Retry)
 
-        assertEquals(FavouriteUiState.Loading, vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Loading), vm.uiState.value)
     }
 
     @Test
@@ -159,7 +160,7 @@ class FavouriteViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(25), removed)
-        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.content().message?.text)
+        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.message())
     }
 
     @Test
@@ -173,8 +174,8 @@ class FavouriteViewModelTest {
         state.value = items(bulbasaur)
         advanceUntilIdle()
 
-        assertEquals(listOf(bulbasaur), vm.content().items)
-        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.content().message?.text)
+        assertEquals(FavouriteContent.Items(listOf(bulbasaur)), vm.content())
+        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.message())
     }
 
     @Test
@@ -187,7 +188,7 @@ class FavouriteViewModelTest {
         vm.onAction(FavouriteUiAction.Remove(25))
         advanceUntilIdle()
 
-        assertEquals(UiText.Res(R.string.favourite_remove_error, emptyList()), vm.content().message?.text)
+        assertEquals(UiText.Res(R.string.favourite_remove_error, emptyList()), vm.message())
     }
 
     @Test
@@ -200,21 +201,100 @@ class FavouriteViewModelTest {
 
         vm.onAction(FavouriteUiAction.MessageShown)
 
-        assertNull(vm.content().message)
+        assertNull(vm.uiState.value.message)
     }
 
     @Test
-    fun `MessageShown outside Content changes nothing`() = runTest {
+    fun `MessageShown outside Items changes nothing`() = runTest {
         val vm = viewModel()
         advanceUntilIdle()
 
         vm.onAction(FavouriteUiAction.MessageShown)
 
-        assertTrue(vm.uiState.value is FavouriteUiState.LoggedOut)
+        assertEquals(FavouriteContent.LoggedOut, vm.content())
+        assertNull(vm.uiState.value.message)
     }
 
     @Test
-    fun `removing the last favourite ends in Empty`() = runTest {
+    fun `Remove failure keeps the content`() = runTest {
+        state.value = items(pikachu)
+        removeResult = AppResult.Failure(AppError.Unknown())
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.onAction(FavouriteUiAction.Remove(25))
+        advanceUntilIdle()
+
+        assertEquals(FavouriteContent.Items(listOf(pikachu)), vm.content())
+    }
+
+    @Test
+    fun `changing the content does not clear the message`() = runTest {
+        state.value = items(pikachu)
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onAction(FavouriteUiAction.Remove(25))
+        advanceUntilIdle()
+        val expected = UiText.Res(R.string.favourite_removed, listOf("Pikachu"))
+
+        state.value = AppResult.Success(FavouriteState.LoggedOut)
+        advanceUntilIdle()
+        assertEquals(FavouriteContent.LoggedOut, vm.content())
+        assertEquals(expected, vm.message())
+
+        state.value = AppResult.Failure(AppError.Unknown())
+        advanceUntilIdle()
+        assertEquals(FavouriteContent.Error(AppError.Unknown()), vm.content())
+        assertEquals(expected, vm.message())
+    }
+
+    @Test
+    fun `removing the last favourite ends in Empty with the message (list updates first)`() = runTest {
+        state.value = items(pikachu)
+        val vm = FavouriteViewModel(
+            observe,
+            { id ->
+                state.value = items()
+                AppResult.Success(Unit)
+            },
+            navigator,
+        )
+        advanceUntilIdle()
+
+        vm.onAction(FavouriteUiAction.Remove(25))
+        advanceUntilIdle()
+
+        assertEquals(FavouriteContent.Empty, vm.content())
+        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.message())
+    }
+
+    @Test
+    fun `removing the last favourite ends in Empty with the message (list updates after)`() = runTest {
+        state.value = items(pikachu)
+        val gate = CompletableDeferred<Unit>()
+        val vm = FavouriteViewModel(
+            observe,
+            { id ->
+                gate.await()
+                AppResult.Success(Unit)
+            },
+            navigator,
+        )
+        advanceUntilIdle()
+
+        vm.onAction(FavouriteUiAction.Remove(25))
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        state.value = items()
+        advanceUntilIdle()
+
+        assertEquals(FavouriteContent.Empty, vm.content())
+        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.message())
+    }
+
+    @Test
+    fun `removing the last favourite with the real fake ends in Empty with the message`() = runTest {
         val favourites = FakeFavourites().apply {
             summaries[25] = pikachu
             ids.value = listOf(25)
@@ -229,11 +309,12 @@ class FavouriteViewModelTest {
         }
         val vm = FavouriteViewModel(observeReal, favourites.remove, navigator)
         advanceUntilIdle()
-        assertEquals(FavouriteUiState.Content(listOf(pikachu)), vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
 
         vm.onAction(FavouriteUiAction.Remove(25))
         advanceUntilIdle()
 
-        assertEquals(FavouriteUiState.Empty, vm.uiState.value)
+        assertEquals(FavouriteContent.Empty, vm.content())
+        assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.message())
     }
 }

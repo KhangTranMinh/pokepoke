@@ -4,10 +4,16 @@ import com.khangtm.pokepoke.business.domain.pokemon.PokemonSummary
 import com.khangtm.pokepoke.core.common.AppError
 import com.khangtm.pokepoke.ui.common.UiMessage
 
-internal sealed interface FavouriteUiState {
-    data object Loading : FavouriteUiState
-    data object LoggedOut : FavouriteUiState
-    data object Empty : FavouriteUiState
-    data class Content(val items: List<PokemonSummary>, val message: UiMessage? = null) : FavouriteUiState
-    data class Error(val error: AppError) : FavouriteUiState
+/** `message` is separate from `content` so a snackbar survives content changes (e.g. removing the last item). */
+internal data class FavouriteUiState(
+    val content: FavouriteContent = FavouriteContent.Loading,
+    val message: UiMessage? = null,
+)
+
+internal sealed interface FavouriteContent {
+    data object Loading : FavouriteContent
+    data object LoggedOut : FavouriteContent
+    data object Empty : FavouriteContent
+    data class Items(val items: List<PokemonSummary>) : FavouriteContent
+    data class Error(val error: AppError) : FavouriteContent
 }
