@@ -262,12 +262,17 @@ Bảng màu type (`TypeColors.kt` trong details:impl): normal `#A8A77A`, fire `#
 Key: `FavouriteNavKey` (tab order 1, label `favourite_tab` Favourites/Yêu thích, icon Favourite). Chỉ đọc local, không gọi API.
 
 ```kotlin
-sealed interface FavouriteUiState {
-    data object Loading : FavouriteUiState
-    data object LoggedOut : FavouriteUiState
-    data object Empty : FavouriteUiState
-    data class Content(val items: List<PokemonSummary>, val message: UiMessage? = null) : FavouriteUiState
-    data class Error(val error: AppError) : FavouriteUiState
+// message tách khỏi nội dung (T18a): xóa item cuối → Empty vẫn hiện snackbar "Đã xóa X".
+data class FavouriteUiState(
+    val content: FavouriteContent = FavouriteContent.Loading,
+    val message: UiMessage? = null,
+)
+sealed interface FavouriteContent {
+    data object Loading : FavouriteContent
+    data object LoggedOut : FavouriteContent
+    data object Empty : FavouriteContent
+    data class Items(val items: List<PokemonSummary>) : FavouriteContent
+    data class Error(val error: AppError) : FavouriteContent
 }
 sealed interface FavouriteUiAction {
     data object Login : FavouriteUiAction                       // Push(LoginNavKey(pending = null))
@@ -279,8 +284,9 @@ sealed interface FavouriteUiAction {
 ```
 
 - ViewModel inject: `ObserveFavouriteStateUseCase` (internal, contracts.md §11), `RemoveFavouriteUseCase` (`:business:domain`), `Navigator`.
-- State = `observeFavouriteState()`: `Success(LoggedOut)` → LoggedOut; `Success(Items(empty))` → Empty; `Success(Items(list))` → Content(`list.map { it.pokemon }`, giữ `message` hiện có); `Failure(e)` → `Error(e)` → `ErrorState(onRetry = Retry)`.
-- Layout: `PokeTopAppBar(favourite_title "Favourites"/"Yêu thích")`. LoggedOut → `EmptyState(icon Lock, title favourite_login_title "Sign in to see your favourites" / "Đăng nhập để xem Pokémon yêu thích", actionText auth chung `favourite_login_action` "Sign in"/"Đăng nhập")`. Empty → `EmptyState(icon Favourite, favourite_empty_title "No favourites yet" / "Chưa có Pokémon yêu thích", favourite_empty_message "Tap the heart on a Pokémon to save it here." / "Bấm vào trái tim ở trang chi tiết để lưu Pokémon vào đây.")`. Content → grid giống Home, `MediaCard.action` = `IconButton(Delete, contentDescription favourite_remove "Remove from favourites"/"Xóa khỏi yêu thích")`.
+- `content` = `observeFavouriteState()`: `Success(LoggedOut)` → `LoggedOut`; `Success(Items(empty))` → `Empty`; `Success(Items(list))` → `Items(list.map { it.pokemon })`; `Failure(e)` → `Error(e)` → `ErrorState(onRetry = Retry)`. Đổi `content` **không** đụng `message`.
+- `message` (snackbar, `MessageEffect` ở mọi `content`): `Remove` → `Success` → `favourite_removed` (tên lấy từ `content` hiện tại **trước khi** gọi xóa, vì list có thể cập nhật trước khi lệnh xóa trả về); `Failure` → `favourite_remove_error`. `MessageShown` → `message = null`. `Scaffold` + `SnackbarHost` bọc mọi `content` để snackbar hiện cả khi `Empty`.
+- Layout: `PokeTopAppBar(favourite_title "Favourites"/"Yêu thích")`. LoggedOut → `EmptyState(icon Lock, title favourite_login_title "Sign in to see your favourites" / "Đăng nhập để xem Pokémon yêu thích", actionText auth chung `favourite_login_action` "Sign in"/"Đăng nhập")`. Empty → `EmptyState(icon Favourite, favourite_empty_title "No favourites yet" / "Chưa có Pokémon yêu thích", favourite_empty_message "Tap the heart on a Pokémon to save it here." / "Bấm vào trái tim ở trang chi tiết để lưu Pokémon vào đây.")`. Items → grid giống Home, `MediaCard.action` = `IconButton(Delete, contentDescription favourite_remove "Remove from favourites"/"Xóa khỏi yêu thích")`.
 - Mở Details: theo screens §1.3.
 - Deeplink: `["favourite"]` → `ResetTo(listOf(FavouriteNavKey))`.
 
