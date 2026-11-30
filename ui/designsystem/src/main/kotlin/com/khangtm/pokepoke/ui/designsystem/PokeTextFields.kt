@@ -20,7 +20,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.khangtm.pokepoke.ui.translation.R
 
-/** Single-line outlined field. [isPassword] masks the text and adds a show / hide toggle. */
+/**
+ * Single-line outlined field. [isPassword] masks the text and adds a show / hide toggle.
+ * The toggle keeps its own state unless [isPasswordVisible] is given: then the caller owns it and
+ * [onTogglePasswordVisibility] is called on click.
+ */
 @Suppress("DEPRECATION") // PasswordVisualTransformation: SecureTextField uses TextFieldState, not (value, onValueChange)
 @Composable
 fun PokeTextField(
@@ -29,12 +33,15 @@ fun PokeTextField(
     label: String,
     modifier: Modifier = Modifier,
     isPassword: Boolean = false,
+    isPasswordVisible: Boolean? = null,
+    onTogglePasswordVisibility: () -> Unit = {},
     isError: Boolean = false,
     supportingText: String? = null,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {},
 ) {
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var ownVisible by rememberSaveable { mutableStateOf(false) }
+    val passwordVisible = isPasswordVisible ?: ownVisible
     val masked = isPassword && !passwordVisible
     OutlinedTextField(
         value = value,
@@ -52,7 +59,9 @@ fun PokeTextField(
         keyboardActions = KeyboardActions(onAny = { onImeAction() }),
         trailingIcon = if (isPassword) {
             {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                IconButton(
+                    onClick = if (isPasswordVisible != null) onTogglePasswordVisibility else ({ ownVisible = !ownVisible }),
+                ) {
                     Icon(
                         imageVector = if (passwordVisible) PokeIcons.VisibilityOff else PokeIcons.Visibility,
                         contentDescription = stringResource(

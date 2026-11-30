@@ -9,4 +9,5 @@ android {
 dependencies {
     implementation(projects.feature.auth.api)
     implementation(projects.core.securestorage.api)
+    testImplementation(testFixtures(projects.core.securestorage.api))
 }
