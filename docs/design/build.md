@@ -644,7 +644,7 @@ Luồng của user:
 | **Đưa fix về `main`** (lúc nào cũng được, nên làm sớm để ít conflict) | branch `merge/release-vX.Y.Z-<ngày>` tạo từ `release/vX.Y.Z` rồi `git merge origin/main` (giải conflict ở đây); PR vào `main` | agent hoặc user | — |
 
 - **`versionName` / `versionCode` do user sửa tay** (commit cắt release và PR bump). CD không kiểm tra `versionCode`; user tự chịu trách nhiệm tăng nó (store không nhận `versionCode` không tăng).
-- **Chưa kiểm chứng (user thử ở lần release đầu):** ruleset `protect-main` áp dụng cho `release/**` và bắt buộc PR. Chưa biết GitHub có chấp nhận push **tạo** branch được bảo vệ mà chứa commit không có trên `main` hay không. Nếu bị từ chối, phương án dự phòng: tạo branch từ `main` không kèm commit (GitHub UI hoặc `git push origin main:refs/heads/release/vX.Y.Z`), sửa version trong PR đầu tiên (chấp nhận một lần build qa thừa), hoặc chỉ dùng *Run workflow*.
+- **Đã kiểm chứng (2026-11-30, `release/v1.1.0`):** ruleset `protect-main` (áp dụng cho `release/**`) **chấp nhận** push tạo branch release kèm commit sửa version không có trên `main`; *Distribute · QA* chạy, gate trả `build=false` (không có PR), không build.
 - **Version chỉ đổi trên `release/*`:**
   - Không bump version trên `main`. `main` nhận version mới qua lần merge release về, và release sau cắt từ `main` thì bump tiếp.
   - Hai branch không cùng sửa `version.properties` nên khi merge về hầu như không conflict ở file này.
