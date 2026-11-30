@@ -211,7 +211,7 @@
 - [x] **T19 — `:feature:details`.** Đọc screens.md §5. Dùng `ObservePokemonDetailUseCase` (`:business:domain`), `ObserveIsFavouriteUseCase` / `ToggleFavouriteUseCase` (`:business:domain`) — feature không có API / DTO / repository; test bằng lambda / `FakeFavourites`.
   Test: ViewModel với fake use case (Loading → Content / Error, Retry, toggle favourite + message (thêm / xóa / Failure), OpenEvolution cùng id / khác id), deeplink handler (id hợp lệ / không hợp lệ), UI + screenshot (loading, lỗi, content light/dark, offline, màn rộng).
   DoD: như T15 cho details.
-- [ ] **T20 — `:feature:profile`.** Đọc screens.md §7. Test: use case (fake `AppLocaleController` / `AppInfo`), ViewModel với fake use case (auth null / LoggedIn / LoggedOut / Failure → LoggedOut, ngôn ngữ Success / Failure, logout confirm → logout + ResetTo, logout Failure → message, login), `AppLocaleController` mapping (Robolectric), deeplink, UI + screenshot (logged in/out, dialog).
+- [x] **T20 — `:feature:profile`.** Đọc screens.md §7. Test: use case (fake `AppLocaleController` / `AppInfo`), ViewModel với fake use case (auth null / LoggedIn / LoggedOut / Failure → LoggedOut, ngôn ngữ Success / Failure, logout confirm → logout + ResetTo, logout Failure → message, login), `AppLocaleController` mapping (Robolectric), deeplink, UI + screenshot (logged in/out, dialog).
   DoD: như T15 cho profile.
 
 ## Giai đoạn 5 — Debug & hoàn thiện

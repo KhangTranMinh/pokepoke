@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ object PokeIcons {
     val Forward: ImageVector = Icons.AutoMirrored.Filled.ArrowForward
     val Delete: ImageVector = Icons.Outlined.Delete
     val Lock: ImageVector = Icons.Outlined.Lock
+    val Info: ImageVector = Icons.Outlined.Info
 
     val Language: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_language)

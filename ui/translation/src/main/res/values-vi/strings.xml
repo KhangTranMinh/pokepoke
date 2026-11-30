@@ -63,6 +63,22 @@
     <string name="favourite_removed">Đã xóa %1$s</string>
     <string name="favourite_remove_error">Không xóa được khỏi danh sách yêu thích.</string>
 
+    <!-- profile_ -->
+    <string name="profile_title">Tôi</string>
+    <string name="profile_login_title">Bạn chưa đăng nhập</string>
+    <string name="profile_login_action">Đăng nhập</string>
+    <string name="profile_logged_in_at">Đăng nhập lúc %1$s</string>
+    <string name="profile_language">Ngôn ngữ</string>
+    <string name="profile_language_system">Theo hệ thống</string>
+    <string name="profile_language_en">English</string>
+    <string name="profile_language_vi">Tiếng Việt</string>
+    <string name="profile_language_error">Không đổi được ngôn ngữ.</string>
+    <string name="profile_version">Phiên bản</string>
+    <string name="profile_logout">Đăng xuất</string>
+    <string name="profile_logout_confirm_title">Đăng xuất?</string>
+    <string name="profile_logout_confirm_message">Danh sách yêu thích sẽ bị xóa khỏi thiết bị.</string>
+    <string name="profile_logout_error">Đã đăng xuất nhưng chưa xóa hết dữ liệu.</string>
+
     <!-- details_ -->
     <string name="details_add_favourite">Thêm vào yêu thích</string>
     <string name="details_remove_favourite">Xóa khỏi yêu thích</string>
