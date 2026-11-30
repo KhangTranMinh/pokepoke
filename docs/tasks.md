@@ -173,7 +173,7 @@
     - Giả lập CI: `CI=true GITHUB_REF_NAME=release/v1.0.0 bundle exec fastlane distribute_qa dry_run:true` qua dù tree có file chưa commit.
   - `./gradlew :app:assembleQaRelease` xanh. CI vẫn `CI_SKIP`, nên chạy lệnh "Giống CI" (build.md §9) trước khi push như mọi task.
   - Kiểm chứng thật (user làm sau khi merge, trên branch release cắt sau T15g, hoặc `distribute_qa` ở máy): tester nhận bản qa. Ghi bước này vào body PR, **không** tick thay user.
-- [ ] **T15h — Workflow Distribute · QA / Distribute · Prod (task chèn thêm).** Đọc build.md §12.2 (viết lại ở docs T15h), §12.3, §12.5, §12.6; CLAUDE.md (secret, CD). Không sửa `fastlane/`, `build-logic`, `ci.yml`.
+- [x] **T15h — Workflow Distribute · QA / Distribute · Prod (task chèn thêm).** Đọc build.md §12.2 (viết lại ở docs T15h), §12.3, §12.5, §12.6; CLAUDE.md (secret, CD). Không sửa `fastlane/`, `build-logic`, `ci.yml`.
   - Tạo `.github/workflows/distribute-qa.yml`, `.github/workflows/distribute-prod.yml`, composite action `.github/actions/setup-release/action.yml` đúng §12.2 (tên workflow, trigger, job `gate` + `distribute` của qa, `permissions`, `concurrency`, Environment, các bước). Xoá `.github/workflows/cd.yml`.
   - Gate qa đúng bảng §12.2: dùng `gh api` với `GH_TOKEN: ${{ github.token }}`, so `merge_commit_sha` với `GITHUB_SHA`, base = `GITHUB_REF_NAME`, head bắt đầu `bump/`, file của PR chỉ có `version.properties`; in lý do ở mọi nhánh (`$GITHUB_STEP_SUMMARY`); output `build`. Logic gate để trong một script nhỏ `.github/scripts/qa-gate.sh` (gọi từ step) để test được ở máy.
   - Secret: như T15g (`printf '%s'` qua `env:`, xoá `if: always()`); `ENV_SECRETS_TOML` truyền vào composite action qua input.

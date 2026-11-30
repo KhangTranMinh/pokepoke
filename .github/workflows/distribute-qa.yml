@@ -1,0 +1,77 @@
+name: Distribute · QA
+
+# Phát APK qaRelease cho tester qua Firebase App Distribution (lane `distribute_qa`, build.md §12.2, §12.6).
+# Tự chạy khi merge PR bump version vào release/** (job gate); hoặc Run workflow, chọn branch release/vX.Y.Z.
+# Không chạy trên pull_request (secret không lộ cho code chưa review).
+
+on:
+  push:
+    branches: ['release/**']
+    paths: ['version.properties'] # PR fix không đổi version.properties -> không chạy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: distribute-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/qa-gate.sh
+
+  distribute:
+    name: distribute
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # cần cho ghi chú phát hành
+
+      - uses: ./.github/actions/setup-release
+        with:
+          env-secrets-toml: ${{ secrets.ENV_SECRETS_TOML }}
+
+      - name: Write credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Thiếu secret FIREBASE_SERVICE_ACCOUNT trong Environment qa (build.md §12.3)"
+            exit 1
+          fi
+          mkdir -p configs/credentials
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > configs/credentials/github-cd.json
+
+      - name: Distribute qa (fastlane)
+        run: bundle exec fastlane distribute_qa
+
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-qa-release
+          path: app/build/outputs/apk/qa/release/app-qa-release.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove secret files
+        if: always()
+        run: rm -f configs/credentials/github-cd.json configs/env/secrets.toml
