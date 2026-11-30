@@ -48,7 +48,8 @@
     <string name="auth_sign_in">Sign in</string>
     <string name="auth_close">Close</string>
 
-    <!-- app_ -->
-    <!-- Temporary Home placeholder (T14); removed in T17 together with HomePlaceholder. -->
-    <string name="app_home_placeholder">Home (temporary screen)</string>
+    <!-- home_ -->
+    <string name="home_search_hint">Search by name or number</string>
+    <string name="home_search_not_found">No Pokémon named \"%1$s\"</string>
+    <string name="home_detail_placeholder">Select a Pokémon to see details</string>
 </resources>

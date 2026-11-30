@@ -14,7 +14,8 @@ import com.khangtm.pokepoke.core.navigation.FakeNavigator
 import com.khangtm.pokepoke.core.navigation.NavRequest
 import com.khangtm.pokepoke.core.navigation.TopLevelDestination
 import com.khangtm.pokepoke.feature.home.api.HomeNavKey
-import com.khangtm.pokepoke.navigation.HomePlaceholderInstaller
+import com.khangtm.pokepoke.core.navigation.EntryProviderInstaller
+import androidx.compose.material3.Text
 import com.khangtm.pokepoke.ui.translation.R
 import androidx.navigation3.runtime.NavKey
 import org.junit.Assert.assertEquals
@@ -31,6 +32,10 @@ class PokePokeAppTest {
     private fun string(id: Int): String =
         ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
 
+    private val homeInstaller = EntryProviderInstaller { scope ->
+        scope.entry<HomeNavKey> { Text(HOME_TEXT) }
+    }
+
     private val homeTab = object : TopLevelDestination {
         override val key: NavKey = HomeNavKey
         override val order = 0
@@ -42,32 +47,36 @@ class PokePokeAppTest {
     @Test
     fun `shows the entry registered for the top key`() = runComposeUiTest {
         setContent {
-            PokePokeApp(FakeNavigator(listOf(HomeNavKey)), emptySet(), setOf(HomePlaceholderInstaller), onFinish = {})
+            PokePokeApp(FakeNavigator(listOf(HomeNavKey)), emptySet(), setOf(homeInstaller), onFinish = {})
         }
 
-        onNodeWithText(string(R.string.app_home_placeholder)).assertIsDisplayed()
+        onNodeWithText(HOME_TEXT).assertIsDisplayed()
     }
 
     @Test
     fun `shows nothing and does not crash while the back stack is empty`() = runComposeUiTest {
         setContent {
-            PokePokeApp(FakeNavigator(), setOf(homeTab), setOf(HomePlaceholderInstaller), onFinish = {})
+            PokePokeApp(FakeNavigator(), setOf(homeTab), setOf(homeInstaller), onFinish = {})
         }
 
-        onAllNodesWithText(string(R.string.app_home_placeholder)).assertCountEquals(0)
+        onAllNodesWithText(HOME_TEXT).assertCountEquals(0)
     }
 
     @Test
     fun `shell shows the registered tabs around the entry and clicking a tab resets to it`() = runComposeUiTest {
         val navigator = FakeNavigator(listOf(HomeNavKey))
         setContent {
-            PokePokeApp(navigator, setOf(homeTab), setOf(HomePlaceholderInstaller), onFinish = {})
+            PokePokeApp(navigator, setOf(homeTab), setOf(homeInstaller), onFinish = {})
         }
 
         onNodeWithText(string(R.string.home_tab)).assertIsSelected()
         onNodeWithText(string(R.string.home_tab)).performClick()
 
         assertEquals(listOf<NavRequest>(NavRequest.ResetTo(listOf(HomeNavKey))), navigator.requests)
-        onNodeWithText(string(R.string.app_home_placeholder)).assertIsDisplayed()
+        onNodeWithText(HOME_TEXT).assertIsDisplayed()
+    }
+
+    private companion object {
+        const val HOME_TEXT = "home entry"
     }
 }

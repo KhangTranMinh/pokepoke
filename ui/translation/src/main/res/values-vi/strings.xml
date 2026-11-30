@@ -48,7 +48,8 @@
     <string name="auth_sign_in">Đăng nhập</string>
     <string name="auth_close">Đóng</string>
 
-    <!-- app_ -->
-    <!-- Temporary Home placeholder (T14); removed in T17 together with HomePlaceholder. -->
-    <string name="app_home_placeholder">Trang chủ (màn hình tạm)</string>
+    <!-- home_ -->
+    <string name="home_search_hint">Tìm theo tên hoặc số</string>
+    <string name="home_search_not_found">Không có Pokémon nào tên \"%1$s\"</string>
+    <string name="home_detail_placeholder">Chọn một Pokémon để xem chi tiết</string>
 </resources>
