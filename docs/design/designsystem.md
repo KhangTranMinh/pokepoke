@@ -80,13 +80,13 @@ object PokeIcons {
 
 | Component | Chữ ký | Ghi chú |
 |---|---|---|
-| `PokeTopAppBar` | `(title: String, modifier, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {})` | `TopAppBar`; có `onBack` → icon back với contentDescription `R.string.designsystem_back` |
+| `PokeTopAppBar` | `(title: String, modifier, onBack: (() -> Unit)? = null, navigationIcon: ImageVector = PokeIcons.Back, navigationContentDescription: String = designsystem_back, actions: @Composable RowScope.() -> Unit = {})` | `TopAppBar`; có `onBack` → icon (mặc định back, contentDescription `R.string.designsystem_back`; màn modal truyền icon Close + contentDescription riêng, T16) |
 | `PokePrimaryButton` | `(text: String, onClick, modifier, enabled = true, loading = false)` | `Button` full width, cao 52.dp; `loading` → `CircularProgressIndicator` 20.dp thay text, disable click |
 | `PokeSecondaryButton` | như trên | `OutlinedButton` |
 | `PokeTextButton` | `(text, onClick, modifier)` | `TextButton` |
 
 Ghi chú cài đặt (T06): `loading` không disable nút mà bỏ qua click (giữ màu nền), spinner có contentDescription `designsystem_loading`; `PokeSecondaryButton` cũng có `loading`; `PokeRadioDialog` có nút Cancel (`designsystem_cancel`); strings `designsystem_back`, `designsystem_clear`, `designsystem_cancel`, `designsystem_loading`, `designsystem_show_password`, `designsystem_hide_password`.
-| `PokeTextField` | `(value, onValueChange, label: String, modifier, isPassword = false, isError = false, supportingText: String? = null, imeAction = ImeAction.Next, onImeAction: () -> Unit = {})` | `OutlinedTextField`, single line; `isPassword` → nút show/hide (icon visibility) và `PasswordVisualTransformation` |
+| `PokeTextField` | `(value, onValueChange, label: String, modifier, isPassword = false, isPasswordVisible: Boolean? = null, onTogglePasswordVisibility: () -> Unit = {}, isError = false, supportingText: String? = null, imeAction = ImeAction.Next, onImeAction: () -> Unit = {})` | `OutlinedTextField`, single line; `isPassword` → nút show/hide (icon visibility) và `PasswordVisualTransformation`; `isPasswordVisible` != null → caller giữ state (T16), null → field tự giữ |
 | `PokeSearchField` | `(query, onQueryChange, onSearch: () -> Unit, onClear: () -> Unit, placeholder: String, modifier)` | `OutlinedTextField` bo `extraLarge`, leading Search, trailing Clear khi query không rỗng, `ImeAction.Search` |
 | `PokeCard` | `(onClick: (() -> Unit)?, modifier, content: @Composable ColumnScope.() -> Unit)` | `ElevatedCard`, shape `large` |
 | `PokeChip` | `(text: String, containerColor: Color, contentColor: Color, modifier)` | nhãn tĩnh bo `small`, padding ngang `md` |

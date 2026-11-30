@@ -39,6 +39,15 @@
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_get_started">Get started</string>
 
+    <!-- auth_ -->
+    <string name="auth_title">Sign in</string>
+    <string name="auth_subtitle">Sign in to save your favourite Pokémon.</string>
+    <string name="auth_username">Username</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_invalid_credentials">Incorrect username or password.</string>
+    <string name="auth_sign_in">Sign in</string>
+    <string name="auth_close">Close</string>
+
     <!-- app_ -->
     <!-- Temporary Home placeholder (T14); removed in T17 together with HomePlaceholder. -->
     <string name="app_home_placeholder">Home (temporary screen)</string>

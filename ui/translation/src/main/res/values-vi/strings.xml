@@ -39,6 +39,15 @@
     <string name="onboarding_skip">Bỏ qua</string>
     <string name="onboarding_get_started">Bắt đầu</string>
 
+    <!-- auth_ -->
+    <string name="auth_title">Đăng nhập</string>
+    <string name="auth_subtitle">Đăng nhập để lưu Pokémon yêu thích.</string>
+    <string name="auth_username">Tên đăng nhập</string>
+    <string name="auth_password">Mật khẩu</string>
+    <string name="auth_invalid_credentials">Sai tên đăng nhập hoặc mật khẩu.</string>
+    <string name="auth_sign_in">Đăng nhập</string>
+    <string name="auth_close">Đóng</string>
+
     <!-- app_ -->
     <!-- Temporary Home placeholder (T14); removed in T17 together with HomePlaceholder. -->
     <string name="app_home_placeholder">Trang chủ (màn hình tạm)</string>
