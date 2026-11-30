@@ -156,7 +156,7 @@
   - Chạy thử bằng tay đoạn script của bước "release notes" và "kiểm tra tag" trong một bản clone tạm: tag khớp và nằm trên `release/*` thì qua; `v9.9.9` thì fail rõ ràng; tag trên commit chỉ có ở `main` thì fail rõ ràng.
   - `git grep -nE 'echo .*\$\{\{ *secrets' .github` không có kết quả.
   - Workflow mới chỉ chạy được sau khi merge (`workflow_dispatch` cần file nằm trên `main`). Kiểm chứng thật (user làm sau khi xong build.md §12.4): Actions → CD → Run workflow → tester nhận bản qa. Ghi bước này vào body PR, **không** tick thay user.
-- [ ] **T15g — CD bằng fastlane (task chèn thêm).** Đọc build.md §12 (nhất là §12.2, §12.3, §12.6); CLAUDE.md (secret, signing, CD). Thêm fastlane theo §12.6, viết lại `cd.yml` theo §12.2 để mỗi job chỉ gọi lane `distribute_qa` / `distribute_prod`. Không sửa `build-logic`, không sửa `ci.yml`.
+- [x] **T15g — CD bằng fastlane (task chèn thêm).** Đọc build.md §12 (nhất là §12.2, §12.3, §12.6); CLAUDE.md (secret, signing, CD). Thêm fastlane theo §12.6, viết lại `cd.yml` theo §12.2 để mỗi job chỉ gọi lane `distribute_qa` / `distribute_prod`. Không sửa `build-logic`, không sửa `ci.yml`.
   - `Gemfile`, `Gemfile.lock`, `.ruby-version`, `fastlane/Appfile`, `fastlane/Pluginfile`, `fastlane/Fastfile` đúng bảng §12.6; `.gitignore` thêm file fastlane tự sinh.
   - Lane public `distribute_qa` / `distribute_prod` (tuỳ chọn `dry_run:true`), lane private `distribute`, `check_version`, `check_inputs`, `release_notes`, `build`, `upload`; điều kiện chạy và ghi chú phát hành đúng §12.6 (logic giống bash của T15f). Không hỏi xác nhận, in tóm tắt trước khi upload.
   - Upload bằng plugin `firebase_app_distribution` với `service_credentials_file`; bỏ Firebase CLI / `npx` và `FIREBASE_APP_ID` / `FIREBASE_GROUPS` khỏi `cd.yml`.

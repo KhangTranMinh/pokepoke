@@ -50,3 +50,8 @@ Thumbs.db
 /configs/credentials/
 .env
 *.env
+
+# --- fastlane (tự sinh; build.md §12.6) ---
+/fastlane/report.xml
+/fastlane/README.md
+/fastlane/test_output/
