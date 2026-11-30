@@ -8,7 +8,7 @@ config theo môi trường do plugin cấu hình. File này tự đọc hiểu �
 
 | Plugin id | Áp dụng / cấu hình |
 |---|---|
-| `pokepoke.android.application` | `com.android.application`; SDK + JVM toolchain từ catalog; `versionName` / `versionCode` từ `version.properties`; build type `debug` (`.debug`, `-debug`) và `release` (R8 bật); flavor `dev` / `qa` / `prod`; signing; `BuildConfig` + manifest placeholder từ `configs/env/`; task `verifyModuleDependencies`, `verifyReleaseHasNoDebugTool` |
+| `pokepoke.android.application` | `com.android.application`; SDK + JVM toolchain từ catalog; `versionName` / `versionCode` từ `version.properties`; build type `debug` (`.debug`, `-debug`) và `release` (R8 bật); flavor `dev` / `qa` / `stg` / `prod`; signing; `BuildConfig` + manifest placeholder từ `configs/env/`; task `verifyModuleDependencies`, `verifyReleaseHasNoDebugTool` |
 | `pokepoke.android.library` | `com.android.library`; SDK + JVM; test dependency chung (junit, mockk, turbine, coroutines-test, robolectric, androidx-test-junit + module trong `[library].testImplementation`); áp `pokepoke.kover`; task `verifyModuleDependencies` |
 | `pokepoke.android.compose` | Compose compiler plugin + `buildFeatures.compose`; Compose BOM, ui, foundation, material3, icons, tooling; Roborazzi (ảnh vào `src/test/screenshots`) |
 | `pokepoke.android.feature.api` | `pokepoke.android.library` + test fixtures; `api` các module trong `[feature.api]` + coroutines-core |
@@ -112,6 +112,7 @@ dependencies {
     // Công cụ debug chỉ cho dev / qa, không bao giờ cho prod (mục 5).
     "devImplementation"(project(":debugtool"))
     "qaImplementation"(project(":debugtool"))
+    "stgImplementation"(project(":debugtool"))
 }
 ```
 
@@ -190,7 +191,7 @@ Với project thật điền danh sách module vào các mảng, ví dụ `testI
 
 ### 3.3. `configs/env/`: config theo môi trường
 
-Ba file TOML, bốn section `[common]`, `[dev]`, `[qa]`, `[prod]` (đủ cả bốn, được để rỗng):
+Ba file TOML, năm section `[common]`, `[dev]`, `[qa]`, `[stg]`, `[prod]` (đủ cả năm, được để rỗng):
 
 | File | Git | Nội dung |
 |---|---|---|
@@ -210,6 +211,9 @@ DEEPLINK_SCHEME = "demo-dev"
 [qa]
 DEEPLINK_SCHEME = "demo-qa"
 
+[stg]
+DEEPLINK_SCHEME = "demo-stg"
+
 [prod]
 DEEPLINK_SCHEME = "demo"
 ```
@@ -223,13 +227,15 @@ DEEPLINK_SCHEME = "demo"
 
 [qa]
 
+[stg]
+
 [prod]
 ```
 
 Muốn thêm secret `API_KEY`: ghi `API_KEY = ""` vào section tương ứng của `secrets.example.toml` rồi
 `cp configs/env/secrets.example.toml configs/env/secrets.toml` và điền giá trị thật.
 
-Luật: tên key `UPPER_SNAKE_CASE`; sau khi gộp `[common]` với phần ghi đè, ba flavor phải có **cùng bộ key**; kiểu lấy từ TOML
+Luật: tên key `UPPER_SNAKE_CASE`; sau khi gộp `[common]` với phần ghi đè, mọi flavor phải có **cùng bộ key**; kiểu lấy từ TOML
 (chuỗi -> `String`, số nguyên -> `long`, `true`/`false` -> `boolean`; ghi đè phải cùng kiểu; secret luôn là `String`);
 một key không được nằm ở cả `config.toml` lẫn secret. Mỗi key thành field `BuildConfig.KEY` và manifest placeholder `${KEY}`
 (secret **không** thành placeholder). Lưu ý: secret trong `BuildConfig` vẫn nằm trong APK và dịch ngược được.
@@ -283,8 +289,8 @@ Các dòng bắt buộc:
 
 ## 4. Quy ước cố định
 
-- Flavor dimension duy nhất `env`: `dev` (applicationId `.dev`, versionName `-dev`), `qa` (`.qa`, `-qa`), `prod` (không hậu tố).
-  Build type `debug` thêm `.debug` / `-debug`. Variant có: `devDebug`, `qaDebug`, `qaRelease`, `prodDebug`, `prodRelease`;
+- Flavor dimension duy nhất `env`: `dev` (applicationId `.dev`, versionName `-dev`), `qa` (`.qa`, `-qa`), `stg` (`.stg`, `-stg`), `prod` (không hậu tố).
+  Build type `debug` thêm `.debug` / `-debug`. Variant có: `devDebug`, `qaDebug`, `qaRelease`, `stgDebug`, `stgRelease`, `prodDebug`, `prodRelease`;
   **`devRelease` bị tắt** (không có task).
 - Mọi variant ký bằng khóa `debug.*`, **trừ `prodRelease` ký bằng `release.*`**. Vì vậy `qaRelease` cài đè lên `qaDebug` được, `prodRelease` thì không.
 - `BuildConfig` bật sẵn; giá trị theo môi trường chỉ đọc từ `configs/env/`, không có trong plugin. Module khác `:app` không có `BuildConfig` theo flavor:
@@ -296,7 +302,7 @@ Các dòng bắt buộc:
 | Task | Khi nào chạy | Fail khi nào, sửa thế nào |
 |---|---|---|
 | `verifyModuleDependencies` (mọi module dùng plugin library / application / jvm.library) | Trước `preBuild` và trong `check` | Module khai báo phụ thuộc vào module bị `[[rules]]` cấm: `Module ':core:network' must not depend on ':feature:home:impl': <reason>`. Bỏ dependency đó hoặc sửa luật trong `structure.toml` nếu luật sai |
-| `verifyReleaseHasNoDebugTool` (`:app`) | Trong `check` và mọi assemble / bundle của flavor `prod` | `debugTool` của `structure.toml` nằm trong classpath runtime của `prodDebug` / `prodRelease`: `A prod variant ... contains :debugtool`. Chỉ khai báo bằng `"devImplementation"` / `"qaImplementation"` |
+| `verifyReleaseHasNoDebugTool` (`:app`) | Trong `check` và mọi assemble / bundle của flavor `prod` | `debugTool` của `structure.toml` nằm trong classpath runtime của `prodDebug` / `prodRelease`: `A prod variant ... contains :debugtool`. Chỉ khai báo bằng `"devImplementation"` / `"qaImplementation"` / `"stgImplementation"` |
 | Kover verify (`koverVerify`, `koverHtmlReport`) | Chạy tay hoặc trong CI | Module trong `[kover].modules` có line coverage dưới `minLineCoverage`. Thêm test, hoặc bỏ module khỏi danh sách |
 
 ## 6. Lỗi thường gặp
@@ -307,8 +313,8 @@ Các dòng bắt buộc:
 | `Thiếu configs/signing/debug.properties` hoặc `storeFile '...' không tồn tại` lúc áp plugin | Quên tạo khóa debug (mục 3.4); phải có ở mọi máy / CI |
 | `Thiếu secret 'API_KEY' cho flavor 'prod' trong configs/env/secrets.toml.` (hoặc `đang rỗng`, `có key thừa`) | `secrets.example.toml` có key bắt buộc mà `secrets.toml` thiếu: `cp configs/env/secrets.example.toml configs/env/secrets.toml` rồi điền. Chỉ variant cần secret đó fail |
 | `configs/env/secrets.example.toml [common]: 'KEY' phải là ""` | File mẫu được commit nên không chứa giá trị thật; đặt `""` |
-| `configs/env/config.toml: flavor 'prod' thiếu key 'X'; ba flavor phải có cùng bộ key` | Key ghi ở `[dev]` / `[qa]` mà không có ở `[prod]` (hoặc `[common]`). Thêm vào đủ ba flavor |
-| `configs/env/...: thiếu section [qa]` | Thiếu một trong bốn section, kể cả rỗng |
+| `configs/env/config.toml: flavor 'prod' thiếu key 'X'; mọi flavor phải có cùng bộ key` | Key ghi ở `[dev]` / `[qa]` / `[stg]` mà không có ở `[prod]` (hoặc `[common]`). Thêm vào đủ mọi flavor |
+| `configs/env/...: thiếu section [qa]` | Thiếu một trong năm section (vd. `[stg]` trong `secrets.toml` cũ), kể cả rỗng |
 | `configs/build/structure.toml [app] debugTool = ':debugtool': no such project in settings.gradle.kts (typo?)` | Đường dẫn trong `structure.toml` không có trong `include(...)`. Sửa chính tả / thêm project; mẫu có ký tự đại diện thì báo `the pattern matches no project` |
 | `Cannot query the value of this provider because it has no value available.` lúc áp plugin | Thiếu hẳn một file bắt buộc: `configs/build/structure.toml`, `configs/env/config.toml` hoặc `configs/env/secrets.example.toml` (message không nêu tên file, kiểm tra ba file này) |
 | `Missing version.properties at ...` | Thiếu `version.properties` ở thư mục gốc (mục 3.1) |

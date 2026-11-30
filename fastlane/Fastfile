@@ -1,6 +1,7 @@
-# CD bằng fastlane: phát APK qa / prod cho tester qua Firebase App Distribution.
+# CD bằng fastlane: phát APK qa / stg / prod cho tester qua Firebase App Distribution.
 # Thiết kế, bảng điều kiện, cách chạy ở máy: docs/design/build.md §12.6 (chạy trên GitHub: §12.2).
 #   bundle exec fastlane distribute_qa   [dry_run:true]   # trên branch release/vX.Y.Z
+#   bundle exec fastlane distribute_stg  [dry_run:true]   # như qa: trên branch release/vX.Y.Z
 #   bundle exec fastlane distribute_prod [dry_run:true]   # HEAD có tag vX.Y.Z (tag đã push)
 # Không chứa bí mật: App ID / alias nhóm chỉ là định danh (build.md §12.3). Service account, khóa ký nằm ngoài repo.
 
@@ -18,6 +19,14 @@ ENVS = {
     app_id: "1:477109968891:android:a2888a4fc232aa4c26355e", # com.khangtm.pokepoke.qa @ pokepoke2026
     group: "qa",
     service_account: "configs/credentials/github-cd.json",
+    signing: [],
+  },
+  stg: {
+    task: ":app:assembleStgRelease",
+    apk: "app/build/outputs/apk/stg/release/app-stg-release.apk",
+    app_id: "1:477109968891:android:f01249442119387026355e", # com.khangtm.pokepoke.stg @ pokepoke2026
+    group: "stg",
+    service_account: "configs/credentials/github-cd.json", # cùng project Firebase với qa
     signing: [],
   },
   prod: {
@@ -79,6 +88,11 @@ def prod_tag
   end
 end
 
+# qa và stg đều phát từ branch release/vX.Y.Z; prod phát từ tag.
+def release_branch_env?(env)
+  [:qa, :stg].include?(env)
+end
+
 def qa_branch
   ci? ? ENV["GITHUB_REF_NAME"].to_s : git("branch", "--show-current")
 end
@@ -87,6 +101,11 @@ platform :android do
   desc "Phát bản qaRelease cho nhóm qa (chạy trên branch release/vX.Y.Z). Tuỳ chọn: dry_run:true"
   lane :distribute_qa do |options|
     distribute(env: :qa, dry_run: options[:dry_run])
+  end
+
+  desc "Phát bản stgRelease cho nhóm stg (chạy trên branch release/vX.Y.Z, như qa). Tuỳ chọn: dry_run:true"
+  lane :distribute_stg do |options|
+    distribute(env: :stg, dry_run: options[:dry_run])
   end
 
   desc "Phát bản prodRelease cho nhóm prod (HEAD có tag vX.Y.Z đã push). Tuỳ chọn: dry_run:true"
@@ -104,14 +123,14 @@ platform :android do
     upload(env: env, dry_run: dry_run)
   end
 
-  # Version khớp branch (qa) / tag + branch release (prod). Ở máy: fetch trước khi kiểm tra.
+  # Version khớp branch (qa / stg) / tag + branch release (prod). Ở máy: fetch trước khi kiểm tra.
   private_lane :check_version do |options|
     env = options[:env]
     git!("fetch", "origin", "--tags") unless ci?
     version = version_name
     release_branch = "release/v#{version}"
 
-    if env == :qa
+    if release_branch_env?(env)
       branch = qa_branch
       if branch != release_branch
         UI.user_error!("branch #{branch.empty? ? '(detached HEAD)' : branch} nhưng version.properties là #{version} (cần branch #{release_branch})")
@@ -143,7 +162,7 @@ platform :android do
       UI.user_error!("Working tree chưa sạch (commit hoặc stash trước khi phát)") unless git!("status", "--porcelain").empty?
       head = git!("rev-parse", "HEAD")
       version = version_name
-      if env == :qa
+      if release_branch_env?(env)
         remote = git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/release/v#{version}")
         if remote != head
           UI.user_error!("HEAD chưa được push lên origin/release/v#{version} (git push trước khi phát)")
@@ -164,7 +183,7 @@ platform :android do
     header = "#{version_name} (#{version_code}) · #{short_sha}"
     log_args = ["log", "--no-merges", "--pretty=- %s"]
 
-    if env == :qa
+    if release_branch_env?(env)
       # Dòng thứ hai là lần đổi version.properties trước đó (mốc); chưa có thì lấy 30 commit gần nhất.
       base = git("log", "-n", "2", "--format=%H", "--", "version.properties").split("\n")[1].to_s.strip
       range = base.empty? ? "HEAD" : "#{base}..HEAD"

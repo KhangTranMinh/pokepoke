@@ -7,10 +7,10 @@ import org.junit.Test
 
 class AppEnvConfigTest {
 
-    private val emptySecrets = "[common]\n[dev]\n[qa]\n[prod]\n"
+    private val emptySecrets = "[common]\n[dev]\n[qa]\n[stg]\n[prod]\n"
 
-    private fun config(common: String = "", dev: String = "", qa: String = "", prod: String = "") =
-        "[common]\n$common\n[dev]\n$dev\n[qa]\n$qa\n[prod]\n$prod\n"
+    private fun config(common: String = "", dev: String = "", qa: String = "", stg: String = "", prod: String = "") =
+        "[common]\n$common\n[dev]\n$dev\n[qa]\n$qa\n[stg]\n$stg\n[prod]\n$prod\n"
 
     private fun load(config: String, example: String = emptySecrets) = loadEnvConfig(config, example)
 
@@ -32,6 +32,7 @@ class AppEnvConfigTest {
                 common = "BASE_URL = \"https://a/\"\nNAME = \"x\"",
                 dev = "NAME = \"dev\"",
                 qa = "NAME = \"qa\"",
+                stg = "NAME = \"stg\"",
                 prod = "NAME = \"prod\"",
             ),
         )
@@ -59,8 +60,8 @@ class AppEnvConfigTest {
     @Test
     fun `placeholders contain every config key as text and no secret`() {
         val result = load(
-            config = config(common = "N = 7\nB = false", dev = "H = \"h\"", qa = "H = \"h\"", prod = "H = \"h\""),
-            example = "[common]\nTOKEN = \"\"\n[dev]\n[qa]\n[prod]\n",
+            config = config(common = "N = 7\nB = false", dev = "H = \"h\"", qa = "H = \"h\"", stg = "H = \"h\"", prod = "H = \"h\""),
+            example = "[common]\nTOKEN = \"\"\n[dev]\n[qa]\n[stg]\n[prod]\n",
         )
 
         assertEquals(mapOf("N" to "7", "B" to "false", "H" to "h"), result.placeholders("dev"))
@@ -75,19 +76,42 @@ class AppEnvConfigTest {
                 common = "BASE_URL = \"https://example.test/api/\"",
                 dev = "DEEPLINK_SCHEME = \"pokepoke-dev\"\nDEEPLINK_HOST = \"dev.pokepoke.com\"",
                 qa = "DEEPLINK_SCHEME = \"pokepoke-qa\"\nDEEPLINK_HOST = \"qa.pokepoke.com\"",
+                stg = "DEEPLINK_SCHEME = \"pokepoke-stg\"\nDEEPLINK_HOST = \"stg.pokepoke.com\"",
                 prod = "DEEPLINK_SCHEME = \"pokepoke\"\nDEEPLINK_HOST = \"pokepoke.com\"",
             ),
         )
 
         assertEquals("pokepoke-qa", result.placeholders("qa").getValue("DEEPLINK_SCHEME"))
+        assertEquals("pokepoke-stg", result.placeholders("stg").getValue("DEEPLINK_SCHEME"))
+        assertEquals("stg.pokepoke.com", result.placeholders("stg").getValue("DEEPLINK_HOST"))
         assertTrue(result.secretKeys.isEmpty())
     }
 
     // --- config.toml failures ---
 
     @Test
+    fun `there are exactly five sections`() {
+        assertEquals(listOf("dev", "qa", "stg", "prod"), ENV_FLAVORS)
+        assertEquals(ENV_FLAVORS.toSet(), load(config()).values.keys)
+    }
+
+    @Test
+    fun `missing stg section fails clearly`() {
+        val message = failure { load("[common]\n[dev]\n[qa]\n[prod]\n") }
+
+        assertTrue(message, "[stg]" in message && CONFIG_FILE in message)
+    }
+
+    @Test
+    fun `missing stg section in secrets fails clearly`() {
+        val message = failure { resolveSecrets("stg", required, "[common]\nA_KEY = \"a\"\nB_KEY = \"b\"\n[dev]\n[qa]\n[prod]\n") }
+
+        assertTrue(message, "[stg]" in message && SECRETS_FILE in message)
+    }
+
+    @Test
     fun `missing section fails`() {
-        val message = failure { load("[common]\n[dev]\n[qa]\n") }
+        val message = failure { load("[common]\n[dev]\n[qa]\n[stg]\n") }
 
         assertTrue(message, "[prod]" in message && CONFIG_FILE in message)
     }
@@ -144,7 +168,7 @@ class AppEnvConfigTest {
     @Test
     fun `override with a different type fails`() {
         val message = failure {
-            load(config(common = "A = 1", dev = "A = \"x\"", qa = "A = 2", prod = "A = 3"))
+            load(config(common = "A = 1", dev = "A = \"x\"", qa = "A = 2", stg = "A = 4", prod = "A = 3"))
         }
 
         assertTrue(message, "[dev]" in message && "'A'" in message && "khác kiểu" in message)
@@ -181,21 +205,21 @@ class AppEnvConfigTest {
 
     @Test
     fun `example with a non empty value fails`() {
-        val message = failure { load(config(), "[common]\nTOKEN = \"real\"\n[dev]\n[qa]\n[prod]\n") }
+        val message = failure { load(config(), "[common]\nTOKEN = \"real\"\n[dev]\n[qa]\n[stg]\n[prod]\n") }
 
         assertTrue(message, SECRETS_EXAMPLE_FILE in message && "TOKEN" in message)
     }
 
     @Test
     fun `example with a non string value fails`() {
-        val message = failure { load(config(), "[common]\nTOKEN = 1\n[dev]\n[qa]\n[prod]\n") }
+        val message = failure { load(config(), "[common]\nTOKEN = 1\n[dev]\n[qa]\n[stg]\n[prod]\n") }
 
         assertTrue(message, "phải là chuỗi" in message)
     }
 
     @Test
     fun `example missing a section fails`() {
-        val message = failure { load(config(), "[common]\n[dev]\n[qa]\n") }
+        val message = failure { load(config(), "[common]\n[dev]\n[qa]\n[stg]\n") }
 
         assertTrue(message, SECRETS_EXAMPLE_FILE in message && "[prod]" in message)
     }
@@ -203,7 +227,7 @@ class AppEnvConfigTest {
     @Test
     fun `secret key also present in config fails`() {
         val message = failure {
-            load(config(common = "TOKEN = \"x\""), "[common]\nTOKEN = \"\"\n[dev]\n[qa]\n[prod]\n")
+            load(config(common = "TOKEN = \"x\""), "[common]\nTOKEN = \"\"\n[dev]\n[qa]\n[stg]\n[prod]\n")
         }
 
         assertTrue(message, "TOKEN" in message && "cả" in message)
@@ -211,7 +235,7 @@ class AppEnvConfigTest {
 
     @Test
     fun `secret key set differing between flavors fails`() {
-        val message = failure { load(config(), "[common]\n[dev]\nTOKEN = \"\"\n[qa]\n[prod]\n") }
+        val message = failure { load(config(), "[common]\n[dev]\nTOKEN = \"\"\n[qa]\n[stg]\n[prod]\n") }
 
         assertTrue(message, SECRETS_EXAMPLE_FILE in message && "TOKEN" in message)
     }
@@ -220,12 +244,12 @@ class AppEnvConfigTest {
 
     private val required = setOf("A_KEY", "B_KEY")
 
-    private fun secrets(common: String = "", dev: String = "", qa: String = "", prod: String = "") =
+    private fun secrets(common: String = "", dev: String = "", qa: String = "", stg: String = "", prod: String = "") =
         config(common, dev, qa, prod)
 
     @Test
     fun `secrets resolve for the requested flavor`() {
-        val text = secrets(common = "A_KEY = \"a\"", dev = "B_KEY = \"bd\"", qa = "B_KEY = \"bq\"", prod = "B_KEY = \"bp\"")
+        val text = secrets(common = "A_KEY = \"a\"", dev = "B_KEY = \"bd\"", qa = "B_KEY = \"bq\"", stg = "B_KEY = \"bs\"", prod = "B_KEY = \"bp\"")
 
         assertEquals(mapOf("A_KEY" to "a", "B_KEY" to "bq"), resolveSecrets("qa", required, text))
     }

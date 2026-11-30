@@ -1,0 +1,57 @@
+name: Distribute · STG
+
+# Phát APK stgRelease cho tester nhóm stg qua Firebase App Distribution (lane `distribute_stg`, build.md §12.2, §12.6).
+# Chỉ chạy tay: Run workflow, chọn branch release/vX.Y.Z. Không gate, không chạy trên pull_request / push.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribute-stg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  distribute:
+    name: distribute
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: stg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # cần cho ghi chú phát hành
+
+      - uses: ./.github/actions/setup-release
+        with:
+          env-secrets-toml: ${{ secrets.ENV_SECRETS_TOML }}
+
+      - name: Write credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Thiếu secret FIREBASE_SERVICE_ACCOUNT trong Environment stg (build.md §12.3)"
+            exit 1
+          fi
+          mkdir -p configs/credentials
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > configs/credentials/github-cd.json
+
+      - name: Distribute stg (fastlane)
+        run: bundle exec fastlane distribute_stg
+
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-stg-release
+          path: app/build/outputs/apk/stg/release/app-stg-release.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove secret files
+        if: always()
+        run: rm -f configs/credentials/github-cd.json configs/env/secrets.toml

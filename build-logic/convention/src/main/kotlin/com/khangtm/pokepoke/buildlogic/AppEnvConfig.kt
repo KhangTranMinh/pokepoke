@@ -10,12 +10,12 @@ import org.tomlj.TomlTable
  * thường. Phần gắn vào Gradle (đọc file lúc nào, đặt vào variant ra sao) nằm ở `AndroidApplicationConventionPlugin`.
  *
  * Luồng: `parseEnvSections` (một file -> section) -> `mergeFlavors` (common + ghi đè) -> `requireSameKeys`
- * (ba flavor cùng bộ key) -> `loadEnvConfig` (config + secrets.example, chồng chéo key) -> `resolveSecrets`
+ * (mọi flavor cùng bộ key) -> `loadEnvConfig` (config + secrets.example, chồng chéo key) -> `resolveSecrets`
  * (secrets.toml thật, chỉ gọi lười khi variant cần).
  */
 
 internal const val ENV_COMMON = "common"
-internal val ENV_FLAVORS = listOf("dev", "qa", "prod")
+internal val ENV_FLAVORS = listOf("dev", "qa", "stg", "prod")
 private val ENV_SECTIONS = listOf(ENV_COMMON) + ENV_FLAVORS
 private val KEY_REGEX = Regex("[A-Z][A-Z0-9]*(_[A-Z0-9]+)*")
 
@@ -54,7 +54,7 @@ internal sealed interface EnvValue {
 internal data class EnvConfig(
     /** flavor -> (key -> giá trị) của `config.toml` sau khi gộp `[common]` + ghi đè. */
     val values: Map<String, Map<String, EnvValue>>,
-    /** Bộ key secret bắt buộc (key của `secrets.example.toml`; ba flavor giống nhau). */
+    /** Bộ key secret bắt buộc (key của `secrets.example.toml`; mọi flavor giống nhau). */
     val secretKeys: Set<String>,
 )
 
@@ -75,8 +75,8 @@ internal fun javaStringLiteral(value: String): String = buildString {
 }
 
 /**
- * Parse một file TOML thành section -> (key -> giá trị). Kiểm tra: cú pháp, đủ đúng 4 section
- * (`common`, `dev`, `qa`, `prod`), không bảng con / mảng / kiểu khác chuỗi-số nguyên-bool, tên key hợp lệ.
+ * Parse một file TOML thành section -> (key -> giá trị). Kiểm tra: cú pháp, đủ đúng 5 section
+ * (`common`, `dev`, `qa`, `stg`, `prod`), không bảng con / mảng / kiểu khác chuỗi-số nguyên-bool, tên key hợp lệ.
  * `stringsOnly` (secrets): mọi giá trị phải là chuỗi.
  */
 internal fun parseEnvSections(file: String, text: String, stringsOnly: Boolean = false): Map<String, Map<String, EnvValue>> {
@@ -134,13 +134,13 @@ internal fun mergeFlavors(file: String, sections: Map<String, Map<String, EnvVal
     }
 }
 
-/** Sau khi gộp, ba flavor phải có cùng bộ key (tránh dev có key mà prod thiếu -> crash lúc chạy). */
+/** Sau khi gộp, mọi flavor phải có cùng bộ key (tránh dev có key mà prod thiếu -> crash lúc chạy). */
 internal fun requireSameKeys(file: String, merged: Map<String, Map<String, EnvValue>>) {
     val all = merged.values.flatMapTo(sortedSetOf()) { it.keys }
     for (flavor in ENV_FLAVORS) {
         val missing = all - merged.getValue(flavor).keys
         if (missing.isNotEmpty()) {
-            envFail("$file: flavor '$flavor' thiếu key ${missing.joinToString { "'$it'" }}; ba flavor phải có cùng bộ key.")
+            envFail("$file: flavor '$flavor' thiếu key ${missing.joinToString { "'$it'" }}; mọi flavor phải có cùng bộ key.")
         }
     }
 }
