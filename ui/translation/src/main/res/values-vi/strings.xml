@@ -52,4 +52,14 @@
     <string name="home_search_hint">Tìm theo tên hoặc số</string>
     <string name="home_search_not_found">Không có Pokémon nào tên \"%1$s\"</string>
     <string name="home_detail_placeholder">Chọn một Pokémon để xem chi tiết</string>
+
+    <!-- favourite_ -->
+    <string name="favourite_title">Yêu thích</string>
+    <string name="favourite_login_title">Đăng nhập để xem Pokémon yêu thích</string>
+    <string name="favourite_login_action">Đăng nhập</string>
+    <string name="favourite_empty_title">Chưa có Pokémon yêu thích</string>
+    <string name="favourite_empty_message">Bấm vào trái tim ở trang chi tiết để lưu Pokémon vào đây.</string>
+    <string name="favourite_remove">Xóa khỏi yêu thích</string>
+    <string name="favourite_removed">Đã xóa %1$s</string>
+    <string name="favourite_remove_error">Không xóa được khỏi danh sách yêu thích.</string>
 </resources>

@@ -1,6 +1,5 @@
 plugins {
     alias(pokepoke.plugins.pokepoke.android.feature.impl)
-    alias(pokepoke.plugins.pokepoke.room)
 }
 
 android {
@@ -13,4 +12,6 @@ dependencies {
     implementation(projects.feature.details.api)
     implementation(projects.feature.auth.api)
     implementation(projects.core.deeplink)
+    testImplementation(testFixtures(projects.business.domain))
+    testImplementation(testFixtures(projects.feature.auth.api))
 }
