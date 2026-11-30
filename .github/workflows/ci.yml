@@ -1,9 +1,8 @@
 name: CI · Build & Test
 
 on:
+  # Chỉ chạy cho PR (mở / cập nhật) vào main hoặc release/**; merge không chạy lại (build.md §10).
   pull_request:
-    branches: [main, 'release/**']
-  push:
     branches: [main, 'release/**']
 
 concurrency:
@@ -56,7 +55,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: env.CI_SKIP != 'true'
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # Không có run trên main nên PR tự ghi cache (chỉ PR đó dùng lại ở các lần push sau).
+          cache-read-only: false
 
       # Runner SDK may lack compileSdk 37.1; AGP auto-downloads it once licenses are accepted.
       - name: Accept Android SDK licenses
