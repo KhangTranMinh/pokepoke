@@ -52,4 +52,14 @@
     <string name="home_search_hint">Search by name or number</string>
     <string name="home_search_not_found">No Pokémon named \"%1$s\"</string>
     <string name="home_detail_placeholder">Select a Pokémon to see details</string>
+
+    <!-- favourite_ -->
+    <string name="favourite_title">Favourites</string>
+    <string name="favourite_login_title">Sign in to see your favourites</string>
+    <string name="favourite_login_action">Sign in</string>
+    <string name="favourite_empty_title">No favourites yet</string>
+    <string name="favourite_empty_message">Tap the heart on a Pokémon to save it here.</string>
+    <string name="favourite_remove">Remove from favourites</string>
+    <string name="favourite_removed">Removed %1$s</string>
+    <string name="favourite_remove_error">Couldn\'t remove from favourites.</string>
 </resources>
