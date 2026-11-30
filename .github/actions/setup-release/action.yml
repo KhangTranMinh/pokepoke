@@ -1,0 +1,37 @@
+name: Setup release
+description: Môi trường build + phát hành (Ruby/bundler, env secrets, JDK, Gradle, SDK licenses). Chạy sau actions/checkout. Xem docs/design/build.md §12.2.
+
+inputs:
+  env-secrets-toml:
+    description: Nội dung configs/env/secrets.toml (secret ENV_SECRETS_TOML, có thể rỗng)
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: ruby/setup-ruby@v1
+      with:
+        bundler-cache: true # Ruby lấy từ .ruby-version
+
+    - name: Write env secrets
+      shell: bash
+      env:
+        ENV_SECRETS_TOML: ${{ inputs.env-secrets-toml }}
+      run: |
+        if [ -n "$ENV_SECRETS_TOML" ]; then
+          printf '%s' "$ENV_SECRETS_TOML" > configs/env/secrets.toml
+        fi
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: true
+
+    - name: Accept Android SDK licenses
+      shell: bash
+      run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true

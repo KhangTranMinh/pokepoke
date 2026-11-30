@@ -1,0 +1,68 @@
+name: Distribute · Prod
+
+# Phát APK prodRelease cho tester qua Firebase App Distribution (lane `distribute_prod`, build.md §12.2, §12.6).
+# Chạy khi push tag v*; hoặc Run workflow, chọn tag ở "Use workflow from". Environment `prod` cần user duyệt.
+# Không chạy trên pull_request (secret không lộ cho code chưa review).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribute-prod-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  distribute:
+    name: distribute
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # cần cho ghi chú phát hành và kiểm tra tag
+
+      - uses: ./.github/actions/setup-release
+        with:
+          env-secrets-toml: ${{ secrets.ENV_SECRETS_TOML }}
+
+      - name: Write credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_PROPERTIES: ${{ secrets.RELEASE_PROPERTIES }}
+        run: |
+          set -euo pipefail
+          for name in FIREBASE_SERVICE_ACCOUNT RELEASE_KEYSTORE_BASE64 RELEASE_PROPERTIES; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Thiếu secret $name trong Environment prod (build.md §12.3)"
+              exit 1
+            fi
+          done
+          mkdir -p configs/credentials
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > configs/credentials/prod-github-cd.json
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > configs/signing/release.keystore
+          printf '%s' "$RELEASE_PROPERTIES" > configs/signing/release.properties
+
+      - name: Distribute prod (fastlane)
+        run: bundle exec fastlane distribute_prod
+
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-prod-release
+          path: app/build/outputs/apk/prod/release/app-prod-release.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove secret files
+        if: always()
+        run: |
+          rm -f configs/credentials/prod-github-cd.json configs/env/secrets.toml \
+            configs/signing/release.keystore configs/signing/release.properties
