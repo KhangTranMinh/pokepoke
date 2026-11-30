@@ -500,47 +500,78 @@ Hai Firebase project, mỗi môi trường một project. Prod tách khỏi qa: 
 - **`qaDebug` (`com.khangtm.pokepoke.qa.debug`) và `prodDebug` (`com.khangtm.pokepoke.debug`) không phát hành.** Khi nào cần SDK Firebase cho bản debug thì thêm app riêng.
 - **Hiện chưa dùng SDK Firebase trong app**, nên không cần `google-services.json` / plugin `google-services`. App Distribution chỉ cần **App ID** (`1:<số>:android:<hash>`, xem ở Project settings). Khi nào thêm SDK thì đặt file ở `app/src/qa/google-services.json` / `app/src/prod/google-services.json` (commit được: API key trong đó không phải bí mật, đã nằm sẵn trong APK; giới hạn key ở Google Cloud Console) và thiết kế lúc đó. Hiện **không** đặt file vào repo: chưa có plugin đọc nó.
 
-### 12.2. Workflow `.github/workflows/cd.yml`
+### 12.2. Workflow `distribute-qa.yml` / `distribute-prod.yml` (từ T15h)
 
-| Job | Khi chạy | GitHub Environment | Build | Phát cho nhóm tester |
+Mỗi lane fastlane (§12.6) có **một workflow cùng tên**, để bấm trên GitHub giống hệt gõ lệnh ở máy. Trước T15h là một file `cd.yml` có input `env`; T15h xoá file đó.
+
+| Workflow (tên trên Actions) | File | Lane | Chạy khi | GitHub Environment |
 |---|---|---|---|---|
-| `distribute-qa` | `push` lên `release/**` **có đổi `version.properties`** (`on.push.paths`), tức là merge PR bump version (§12.5); hoặc bấm tay: `workflow_dispatch` với input `env = qa`, chọn branch `release/*` ở *Use workflow from* | `qa` (chỉ branch `release/*`) | `./gradlew :app:assembleQaRelease` | `qa` |
-| `distribute-prod` | `push` tag `v*` (vd. `v1.2.0`), hoặc `workflow_dispatch` với input `env = prod` (chọn **tag** ở *Use workflow from*) | `prod` (**bắt buộc user duyệt** trước khi job chạy; chỉ tag `v*`) | `./gradlew :app:assembleProdRelease` | `prod` |
+| **Distribute · QA** | `.github/workflows/distribute-qa.yml` | `distribute_qa` | merge **PR bump version** vào `release/**` (gate bên dưới); hoặc *Run workflow*, chọn branch `release/vX.Y.Z` ở *Use workflow from* | `qa` (chỉ branch `release/*`) |
+| **Distribute · Prod** | `.github/workflows/distribute-prod.yml` | `distribute_prod` | push tag `v*`; hoặc *Run workflow*, chọn **tag** ở *Use workflow from* | `prod` (**bắt buộc user duyệt**; chỉ tag `v*`) |
 
-- **Trigger:**
-  ```yaml
-  on:
-    push:
-      branches: ['release/**']
-      paths: ['version.properties']
-      tags: ['v*']
-    workflow_dispatch:
-      inputs:
-        env: { type: choice, options: [qa, prod], required: true }
-  ```
-  - `paths` chỉ lọc push lên branch, push tag luôn chạy.
-  - **Push tạo branch `release/*` không bao giờ build**, kể cả khi commit đó có sửa `version.properties` (`github.event.created == false` trong `if:` của job qa). Chỉ các push sau đó, tức PR đã merge có đổi `version.properties`, mới build. `workflow_dispatch` không bị ảnh hưởng.
-  - Job chọn bằng `if:`. `qa` chạy khi `github.ref` bắt đầu `refs/heads/release/`, hoặc khi dispatch với `inputs.env == 'qa'`. `prod` chạy khi `github.ref` bắt đầu `refs/tags/v`, hoặc khi dispatch với `inputs.env == 'prod'`.
-- **Vì sao chỉ build khi đổi version:**
-  - PR fix bug vào release không đụng `version.properties`, nên không build. Tester chỉ nhận bản khi có PR bump version.
-  - Mỗi bản qa có `versionCode` riêng: `1.2.0 (13)`, `1.2.0 (14)`...
-- **Runner `ubuntu-latest`:** chỉ build, không chạy test hay screenshot.
-- **Không chạy trên `pull_request`**, để secret không lộ cho code chưa review. `permissions: contents: read`.
-- **`concurrency`:**
-  - `qa` dùng `cd-qa-${{ github.ref }}` với `cancel-in-progress: true`.
-  - `prod` dùng `cd-prod-${{ github.ref }}` với `cancel-in-progress: false`.
-- **Không bị `CI_SKIP` ảnh hưởng:** `CI_SKIP` chỉ nằm trong `ci.yml`.
-- **Logic phát hành nằm trong fastlane (§12.6, từ T15g).** Mỗi job chỉ chuẩn bị môi trường, ghi file secret rồi gọi **một** lane: `bundle exec fastlane distribute_qa` / `distribute_prod`. Đây chính là lệnh user chạy ở máy. Kiểm tra version, ghi chú phát hành, build và upload đều nằm trong lane; `cd.yml` không chứa bash logic.
-- **Các bước của mỗi job:**
-  1. `actions/checkout@v4` với `fetch-depth: 0` (cần cho ghi chú phát hành và kiểm tra tag).
-  2. `ruby/setup-ruby@v1` với `bundler-cache: true`; version Ruby lấy từ `.ruby-version`.
-  3. Giống CI: "Write env secrets" (§4b), Temurin 21, `setup-gradle` (`cache-read-only: true`), chấp nhận license SDK.
-  4. **Write credentials:** ghi secret ra đúng đường dẫn mà lane đọc (bảng §12.3) bằng `printf '%s'` qua `env:`, không echo. Thiếu secret → fail với message rõ ràng. Job qa chỉ ghi file của qa.
-  5. `bundle exec fastlane distribute_qa` (job prod: `distribute_prod`).
-  6. Lưu APK làm artifact (`actions/upload-artifact`, giữ 14 ngày, `if: always()`, `if-no-files-found: ignore`): Firebase lỗi vẫn tải được bản đã build. Bước này nằm trong `cd.yml` vì là tính năng của GitHub. Lane đã kiểm tra APK tồn tại.
-  7. Remove secret files (`if: always()`): xoá mọi file ghi ở bước 4 và `configs/env/secrets.toml`.
-- **Không còn** `FIREBASE_APP_ID` / `FIREBASE_GROUPS` trong `env:` của job (đã chuyển vào `fastlane/Fastfile`, §12.3), không còn Firebase CLI / `npx`.
-- **Branch `release/*` cắt trước khi T15g merge** (vd. `release/v1.0.0`) vẫn dùng `cd.yml` cũ (bash) của chính branch đó, vì GitHub chạy workflow theo ref được build. Fastlane chỉ áp dụng cho branch release cắt từ `main` sau T15g.
+**Trigger:**
+
+```yaml
+# distribute-qa.yml
+on:
+  push:
+    branches: ['release/**']
+    paths: ['version.properties']   # PR fix không đổi version.properties → workflow không chạy
+  workflow_dispatch:
+
+# distribute-prod.yml
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+```
+
+Không có input: workflow chạy theo ref được chọn, lane tự kiểm tra ref khớp version (§12.6).
+
+**Gate của qa — chỉ build khi merge PR bump version.** `distribute-qa.yml` có 2 job:
+
+1. **`gate`** (không Environment, không secret, vài giây). `workflow_dispatch` → `build=true`. `push` → tìm PR ứng với commit vừa push (`gh api repos/<repo>/commits/<sha>/pulls`, token `github.token`, chọn PR có `merge_commit_sha` = `GITHUB_SHA`):
+
+   | Trường hợp | Kết quả |
+   |---|---|
+   | Không có PR nào (vd. push **tạo** branch `release/vX.Y.Z` kèm commit sửa version, §12.5) | `build=false`, job xanh, in lý do |
+   | PR có base ≠ branch đang push (vd. cắt branch từ `main` không kèm commit: commit là merge của một PR vào `main`) | `build=false` |
+   | PR base = branch đang push, head **không** bắt đầu `bump/` | `build=false`; nếu PR có đổi `version.properties` thì thêm `::warning::` (version chỉ đổi qua PR bump) |
+   | PR base = branch đang push, head bắt đầu `bump/`, danh sách file của PR (`gh api repos/<repo>/pulls/<n>/files --paginate`) **chỉ có** `version.properties` | `build=true` |
+   | Như trên nhưng PR sửa thêm file khác | **fail** (đỏ) với message liệt kê file thừa; không build |
+
+   Logic gate là logic của **sự kiện GitHub**, nên nằm trong workflow (bash), không nằm trong lane. Ở máy không có gate: user tự quyết lúc chạy lane.
+2. **`distribute`**: `needs: gate`, `if: needs.gate.outputs.build == 'true'`. Dùng Environment `qa`, gọi lane `distribute_qa`.
+
+Vì sao gate kiểm tra trên event `push` (commit merge) chứ không dùng `pull_request: closed`: với `push`, ref là `refs/heads/release/vX.Y.Z`, nên luật branch của Environment `qa` và `GITHUB_REF_NAME` trong lane chạy đúng như ở máy; với event PR, ref là `refs/pull/<n>/merge`.
+
+| Sự kiện trên `release/vX.Y.Z` | Kết quả |
+|---|---|
+| Push tạo branch, kèm commit sửa version | gate: không có PR → **không build** |
+| Merge PR `fix/...` (không đổi `version.properties`) | workflow không chạy (`paths`) |
+| Merge PR `bump/...` chỉ sửa `version.properties` | **build qa** |
+| Merge PR `bump/...` sửa thêm file khác | gate đỏ, không build |
+| *Run workflow* | build qa (lane kiểm tra branch khớp version) |
+
+Prod không có gate: tag `v*` do user push chính là lệnh phát, và Environment `prod` bắt user duyệt.
+
+**Setup chung — composite action `.github/actions/setup-release/action.yml`:** `ruby/setup-ruby@v1` (`bundler-cache: true`, version theo `.ruby-version`), "Write env secrets" (§4b; composite action không đọc được `secrets`, nên nhận giá trị qua input `env-secrets-toml`, workflow truyền `${{ secrets.ENV_SECRETS_TOML }}`), Temurin 21, `setup-gradle` (`cache-read-only: true`), chấp nhận license SDK. Chạy sau `actions/checkout` (action nằm trong repo).
+
+**Các bước của job `distribute`** (cả hai workflow):
+1. `actions/checkout@v4` với `fetch-depth: 0` (ghi chú phát hành, kiểm tra tag).
+2. `./.github/actions/setup-release`.
+3. **Write credentials:** ghi secret ra đúng đường dẫn lane đọc (bảng §12.3) bằng `printf '%s'` qua `env:`, không echo; thiếu secret → fail rõ ràng. QA chỉ ghi file của qa; Prod ghi thêm `configs/signing/release.*`.
+4. `bundle exec fastlane distribute_qa` / `distribute_prod`.
+5. Lưu APK làm artifact (`actions/upload-artifact`, 14 ngày, `if: always()`, `if-no-files-found: ignore`): Firebase lỗi vẫn tải được bản đã build.
+6. Remove secret files (`if: always()`): xoá mọi file ghi ở bước 3 và `configs/env/secrets.toml`.
+
+**Khác:**
+- Runner `ubuntu-latest`; chỉ build, không chạy test hay screenshot.
+- `permissions`: QA `contents: read` + `pull-requests: read` (gate); Prod `contents: read`.
+- `concurrency`: QA `distribute-qa-${{ github.ref }}`, `cancel-in-progress: true`; Prod `distribute-prod-${{ github.ref }}`, `cancel-in-progress: false`.
+- Không chạy trên event `pull_request` (secret không lộ cho code chưa review). Không bị `CI_SKIP` ảnh hưởng (chỉ có trong `ci.yml`).
+- Logic phát hành (kiểm tra version, ghi chú, build, upload) **chỉ** nằm trong lane; workflow chỉ có gate, setup, ghi / xoá file secret.
+- **GitHub chạy workflow theo file trên chính ref được build.** Branch `release/*` cắt trước T15h (vd. `release/v1.0.0`, có `cd.yml` bash của T15f) vẫn dùng workflow cũ của nó, và *Run workflow* của *Distribute · QA* không chọn được branch đó (file chưa có). Workflow mới áp dụng cho branch release cắt từ `main` sau T15h; bản cũ thì phát bằng lane ở máy.
 
 ### 12.3. Cấu hình & secret
 
@@ -582,7 +613,7 @@ Mọi đường dẫn trên đều đã nằm trong `.gitignore` (`/configs/cred
    - ✅ Tạo `qa` và `prod`, thêm secret theo bảng 12.3.
    - `prod`: bật Required reviewers và giới hạn tag `v*`.
 6. ✅ **Đặt 2 file key JSON ở máy:** `configs/credentials/github-cd.json` (qa) và `configs/credentials/prod-github-cd.json` (prod), dùng cho lane fastlane (§12.6).
-7. **Chạy thử:** tạo `release/v1.0.0` từ `main` (§12.5; `version.properties` phải là 1.0.0), rồi Actions → *CD · Firebase App Distribution* → *Run workflow* → branch `release/v1.0.0`, `env = qa`; hoặc merge một PR bump version vào branch đó. Tester nhận email mời và cài bằng app *Firebase App Tester*.
+7. **Chạy thử:** tạo `release/v1.0.0` từ `main` (§12.5; `version.properties` phải là 1.0.0), rồi Actions → *Distribute · QA* → *Run workflow* → branch `release/vX.Y.Z` (branch cắt sau T15h, §12.2), hoặc ở máy `bundle exec fastlane distribute_qa` (§12.6); hoặc merge một PR bump version vào branch đó. Tester nhận email mời và cài bằng app *Firebase App Tester*.
 
 ### 12.5. Quy trình release (mỗi version một branch `release/vX.Y.Z`)
 
@@ -607,8 +638,8 @@ Luồng của user:
 |---|---|---|---|
 | **Cắt release** (mới hoặc hotfix) | tạo `release/vX.Y.Z` ở máy, commit sửa version, `git push -u origin release/vX.Y.Z` | user | — |
 | **Fix bug của bản release** | branch `fix/<slug>` từ `release/vX.Y.Z`, PR vào `release/vX.Y.Z` (1 commit, như task) | agent | — |
-| **Bump version** (PR đổi `version.properties`) | branch `bump/vX.Y.Z-<versionCode>` từ `release/vX.Y.Z`, chỉ sửa `version.properties` (`versionName` / `versionCode` sửa tay); PR vào `release/vX.Y.Z`. Lệch tên branch thì build qa fail | agent hoặc user | qa |
-| **Build tay** | Actions → *CD · Firebase App Distribution* → *Run workflow*, chọn branch `release/vX.Y.Z`, `env = qa`; hoặc ở máy: `bundle exec fastlane distribute_qa` trên `release/vX.Y.Z` (§12.6) | user | qa |
+| **Bump version** (PR đổi `version.properties`) | branch `bump/vX.Y.Z-<versionCode>` từ `release/vX.Y.Z`, **chỉ** sửa `version.properties` (`versionName` / `versionCode` sửa tay); PR vào `release/vX.Y.Z`. Chỉ PR này kích hoạt build qa (gate §12.2: head `bump/`, chỉ đổi `version.properties`; sửa thêm file khác → gate đỏ). Lệch tên branch thì lane fail | agent hoặc user | qa |
+| **Build tay** | Actions → *Distribute · QA* → *Run workflow*, chọn branch `release/vX.Y.Z`; hoặc ở máy: `bundle exec fastlane distribute_qa` trên `release/vX.Y.Z` (§12.6) | user | qa |
 | **Phát prod** | `git tag vX.Y.Z <commit trên release/vX.Y.Z> && git push origin vX.Y.Z`; hoặc ở máy: `git switch --detach vX.Y.Z` rồi `bundle exec fastlane distribute_prod` (tag đã push; **không** qua bước duyệt của Environment `prod`, §12.6) | user | prod |
 | **Đưa fix về `main`** (lúc nào cũng được, nên làm sớm để ít conflict) | branch `merge/release-vX.Y.Z-<ngày>` tạo từ `release/vX.Y.Z` rồi `git merge origin/main` (giải conflict ở đây); PR vào `main` | agent hoặc user | — |
 
