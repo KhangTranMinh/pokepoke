@@ -4,7 +4,7 @@
 
 - Remote: `https://github.com/KhangTranMinh/pokepoke.git` (branch chính: `main`).
 - **`main` được bảo vệ (ruleset):** không push thẳng, không force push; chỉ merge qua PR khi CI (`.github/workflows/ci.yml`) xanh; chỉ cho phép **Create a merge commit** (mỗi PR là một "bong bóng" trên cây git: rẽ ra, 1 commit `Txx`, nhập lại bằng commit merge). **Chỉ user merge PR** — agent không bao giờ merge, không bypass rule.
-- **CD:** `.github/workflows/cd.yml` (Firebase App Distribution, qa / prod) — xem `docs/design/build.md` §12. Agent không tạo / xoá branch `release/*`, không push tag.
+- **CD:** `.github/workflows/cd.yml` gọi lane fastlane `distribute_qa` / `distribute_prod` (Firebase App Distribution) — xem `docs/design/build.md` §12, §12.6. User chạy được cùng lane ở máy. Agent không tạo / xoá branch `release/*`, không push tag, chỉ chạy lane với `dry_run:true`.
 - **Chỉ được dùng token trong `configs/credentials/.env` (biến `GITHUB_TOKEN`)** cho mọi thao tác với GitHub của project này. KHÔNG dùng token/credential global (osxkeychain, `gh auth`, `GITHUB_TOKEN`/`GH_TOKEN` có sẵn trong shell, ...).
 - `git push/pull/fetch`: repo đã được cấu hình credential helper local (`git config --local credential.helper`) đọc token từ `configs/credentials/.env` và đã tắt helper global. Không sửa / không thêm helper khác; không nhúng token vào remote URL.
 - `gh` CLI / GitHub API: luôn truyền token từ file, ví dụ:
@@ -14,7 +14,7 @@
 - Không bao giờ in token ra output, commit file `.env`, hay ghi token vào file nào khác. `configs/credentials/` đã nằm trong `.gitignore`.
 - Signing: `configs/signing/release.*` (keystore + mật khẩu release) **không bao giờ commit / in ra**; `configs/signing/debug.*` được commit (khóa debug dùng chung).
 - Config môi trường (`docs/design/build.md` §4b): `configs/env/secrets.toml` **không bao giờ commit / in ra**; `configs/env/config.toml` và `secrets.example.toml` được commit. Giá trị theo flavor (URL, cờ, secret) đặt ở `configs/env/`, không hardcode trong `build-logic`.
-- CD (`docs/design/build.md` §12): JSON key service account Firebase, `RELEASE_KEYSTORE_BASE64`, `RELEASE_PROPERTIES` chỉ nằm trong GitHub Environment secrets — **không bao giờ commit / in ra / lưu vào repo**; workflow ghi ra file tạm và xoá ở bước cuối.
+- CD (`docs/design/build.md` §12): JSON key service account Firebase (`configs/credentials/github-cd.json`, `prod-github-cd.json`) chỉ nằm ở máy user (thư mục đã gitignore) và trong GitHub Environment secrets; `RELEASE_KEYSTORE_BASE64`, `RELEASE_PROPERTIES` chỉ trong Environment secrets — **không bao giờ commit / in ra / đọc nội dung** (agent chỉ kiểm tra file tồn tại); workflow ghi các file này từ secret và xoá ở bước cuối.
 
 ## Implement project (dành cho agent)
 
@@ -63,3 +63,4 @@
 | Check một module | `./gradlew :<module>:check` |
 | Ghi / kiểm tra screenshot | `./gradlew recordRoborazziDebug` / `./gradlew verifyRoborazziDebug` |
 | Toàn bộ | `./gradlew check verifyRoborazziDebug koverVerify` |
+| Phát qa / prod (user; agent chỉ `dry_run:true`) | `bundle exec fastlane distribute_qa` / `distribute_prod` (build.md §12.6) |

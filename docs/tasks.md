@@ -156,6 +156,23 @@
   - Chạy thử bằng tay đoạn script của bước "release notes" và "kiểm tra tag" trong một bản clone tạm: tag khớp và nằm trên `release/*` thì qua; `v9.9.9` thì fail rõ ràng; tag trên commit chỉ có ở `main` thì fail rõ ràng.
   - `git grep -nE 'echo .*\$\{\{ *secrets' .github` không có kết quả.
   - Workflow mới chỉ chạy được sau khi merge (`workflow_dispatch` cần file nằm trên `main`). Kiểm chứng thật (user làm sau khi xong build.md §12.4): Actions → CD → Run workflow → tester nhận bản qa. Ghi bước này vào body PR, **không** tick thay user.
+- [ ] **T15g — CD bằng fastlane (task chèn thêm).** Đọc build.md §12 (nhất là §12.2, §12.3, §12.6); CLAUDE.md (secret, signing, CD). Thêm fastlane theo §12.6, viết lại `cd.yml` theo §12.2 để mỗi job chỉ gọi lane `distribute_qa` / `distribute_prod`. Không sửa `build-logic`, không sửa `ci.yml`.
+  - `Gemfile`, `Gemfile.lock`, `.ruby-version`, `fastlane/Appfile`, `fastlane/Pluginfile`, `fastlane/Fastfile` đúng bảng §12.6; `.gitignore` thêm file fastlane tự sinh.
+  - Lane public `distribute_qa` / `distribute_prod` (tuỳ chọn `dry_run:true`), lane private `distribute`, `check_version`, `check_inputs`, `release_notes`, `build`, `upload`; điều kiện chạy và ghi chú phát hành đúng §12.6 (logic giống bash của T15f). Không hỏi xác nhận, in tóm tắt trước khi upload.
+  - Upload bằng plugin `firebase_app_distribution` với `service_credentials_file`; bỏ Firebase CLI / `npx` và `FIREBASE_APP_ID` / `FIREBASE_GROUPS` khỏi `cd.yml`.
+  - `cd.yml`: giữ nguyên trigger, `if:`, Environment, `concurrency`, `permissions`; các bước theo §12.2 (thêm `setup-ruby`, bước "Write credentials" ghi đúng đường dẫn của bảng §12.3, gọi lane, upload artifact, xoá file secret `if: always()`).
+  - Kiểm tra Ruby theo §12.6 trước khi viết lane; ghi `decisions.md` (version fastlane / plugin / Ruby đã ghim).
+  - **Không** đọc / in nội dung `configs/credentials/*.json` hay `configs/signing/release.*`. **Không** chạy lane mà không có `dry_run:true`.
+  DoD:
+  - `actionlint .github/workflows/cd.yml` sạch (cài tạm ngoài repo nếu chưa có). `git grep -nE 'echo .*\$\{\{ *secrets' .github` không có kết quả.
+  - `bundle exec fastlane lanes` liệt kê đúng 2 lane public.
+  - Thử trong một bản clone tạm ở scratchpad, `origin` là một bare repo tạm (không push lên GitHub). Dùng file service account giả (`{}`) vì `dry_run` không upload; `configs/signing/release.*` thì symlink tới file thật (không đọc):
+    - Branch `release/v1.0.0` (đã push lên origin tạm, tree sạch): `distribute_qa dry_run:true` qua, có build `qaRelease`, in tóm tắt và ghi chú phát hành đúng định dạng §12.6.
+    - Trên `main` hoặc branch `release/v9.9.9`: `distribute_qa` fail với message rõ ràng. Tree bẩn / HEAD chưa push / thiếu file service account: fail.
+    - Tag `v1.0.0` trên commit của `release/v1.0.0` (đã push lên origin tạm): `distribute_prod dry_run:true` qua. Không có tag ở HEAD, tag lệch version, tag trên commit chỉ có ở `main`, tag chưa push: fail rõ ràng.
+    - Giả lập CI: `CI=true GITHUB_REF_NAME=release/v1.0.0 bundle exec fastlane distribute_qa dry_run:true` qua dù tree có file chưa commit.
+  - `./gradlew :app:assembleQaRelease` xanh. CI vẫn `CI_SKIP`, nên chạy lệnh "Giống CI" (build.md §9) trước khi push như mọi task.
+  - Kiểm chứng thật (user làm sau khi merge, trên branch release cắt sau T15g, hoặc `distribute_qa` ở máy): tester nhận bản qa. Ghi bước này vào body PR, **không** tick thay user.
 - [ ] **T16 — `:feature:auth`.** Đọc screens.md §3, contracts.md §10. Repository, `LoginUseCase`, `TokenGenerator`, `Clock` (internal); `ObserveAuthStateUseCase`/`LogoutUseCase` (api) + `FakeAuthSession`; interceptor, `SessionCleaner` set, screen.
   Test: repository (FakeSecureStorage, lỗi storage → `Local.*`); login đúng / sai / trim username / lỗi ghi → Failure, token 32 byte ngẫu nhiên; logout xóa session + gọi mọi cleaner (cleaner hoặc clearSession lỗi → vẫn chạy hết, trả Failure đầu tiên); `ObserveAuthState` phát lại khi login / logout; ViewModel (`LoggedIn` / `InvalidCredentials` / Failure → message); interceptor cho Push / ReplaceTop / ResetTo / không RequiresAuth / đã login; ViewModel; UI + screenshot (trống, lỗi, đang gửi).
   DoD: như T15 cho auth.

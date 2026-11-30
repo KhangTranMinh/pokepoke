@@ -415,6 +415,7 @@ Giữ nguyên `org.gradle.configuration-cache=true` và `kotlin.code.style=offic
 | Toàn bộ | `./gradlew check verifyRoborazziDebug koverVerify` |
 | Coverage report | `./gradlew koverHtmlReport` |
 | Test `build-logic` (included build, `./gradlew check` ở root **không** chạy) | `./gradlew -p build-logic check` |
+| Phát qa / prod cho tester (user; agent chỉ chạy với `dry_run:true`) | `bundle exec fastlane distribute_qa` / `distribute_prod` (§12.6) |
 | Giống CI | `./gradlew :app:assembleQaDebug :app:assembleQaRelease check verifyRoborazziDebug koverVerify` + `./gradlew -p build-logic check` |
 
 ## 10. CI (GitHub Actions) & bảo vệ `main`
@@ -523,57 +524,51 @@ Hai Firebase project, mỗi môi trường một project. Prod tách khỏi qa: 
 - **Vì sao chỉ build khi đổi version:**
   - PR fix bug vào release không đụng `version.properties`, nên không build. Tester chỉ nhận bản khi có PR bump version.
   - Mỗi bản qa có `versionCode` riêng: `1.2.0 (13)`, `1.2.0 (14)`...
-- **Runner `ubuntu-latest`:** chỉ build, không chạy test hay screenshot. Bước cài đặt giống CI: Temurin 21, `setup-gradle` (chỉ đọc cache), chấp nhận license SDK, bước "Write env secrets" (§4b). `actions/checkout` dùng `fetch-depth: 0`, cần cho ghi chú phát hành và kiểm tra tag.
+- **Runner `ubuntu-latest`:** chỉ build, không chạy test hay screenshot.
 - **Không chạy trên `pull_request`**, để secret không lộ cho code chưa review. `permissions: contents: read`.
 - **`concurrency`:**
   - `qa` dùng `cd-qa-${{ github.ref }}` với `cancel-in-progress: true`.
   - `prod` dùng `cd-prod-${{ github.ref }}` với `cancel-in-progress: false`.
 - **Không bị `CI_SKIP` ảnh hưởng:** `CI_SKIP` chỉ nằm trong `ci.yml`.
-- **Kiểm tra trước khi build prod** (sai thì fail, message rõ ràng):
-  1. Tag phải đúng `v<versionMajor>.<versionMinor>.<versionPatch>` đọc từ `version.properties` của commit được tag.
-  2. Commit được tag phải nằm trên đúng branch `release/<tag>` (tag `v1.2.0` → `origin/release/v1.2.0`): `git branch -r --contains "$(git rev-parse HEAD)"` phải có `origin/release/<tag>`. Tức tag = `version.properties` = branch `release/<tag>`. Không phát prod từ `main` hay từ branch release của version khác.
-- **Kiểm tra trước khi build qa** (sai thì fail, message rõ ràng): tên branch đang chạy (`github.ref_name`, vd. `release/v1.2.0`) phải bằng `release/v<versionMajor>.<versionMinor>.<versionPatch>` đọc từ `version.properties`. Vd. "branch release/v1.2.0 nhưng version.properties là 1.2.1". Vì vậy PR đầu tiên trên mỗi branch release phải là PR bump version.
-- **Ghi chú phát hành (release notes):** dòng đầu là `<versionName> (<versionCode>) · <7 ký tự SHA commit>`, sau đó là danh sách commit (`git log --no-merges --pretty='- %s'`):
-  - `qa`: các commit từ lần đổi `version.properties` trước đó tới HEAD, tối đa 30. Lấy bằng `git log -n 2 --format=%H -- version.properties`: dòng thứ hai là mốc.
-  - `prod`: các commit từ tag `v*` trước đó tới tag hiện tại. Nếu chưa có tag trước thì lấy 30 commit gần nhất.
-- **Bước phát hành:** dùng Firebase CLI chính chủ, pin version, không dùng action của bên thứ ba:
-  ```sh
-  npx --yes firebase-tools@15.37.0 appdistribution:distribute "$APK" \
-    --app "$FIREBASE_APP_ID" --groups "$FIREBASE_GROUPS" --release-notes-file "$RUNNER_TEMP/notes.txt"
-  ```
-  - Xác thực bằng `GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json`. File này ghi từ secret bằng `printf '%s'` và xoá ở bước cuối (`if: always()`).
-  - Đường dẫn APK: `app/build/outputs/apk/<flavor>/release/app-<flavor>-release.apk`. Job phải kiểm tra file tồn tại.
-- **Khóa release cho prod:** ghi từ secret trước khi build:
-  - `RELEASE_KEYSTORE_BASE64` → `base64 -d` → `configs/signing/release.keystore`.
-  - `RELEASE_PROPERTIES` → `configs/signing/release.properties`.
-  - Cả hai được xoá ở bước cuối (`if: always()`).
-- **Lưu APK làm artifact** của run (`actions/upload-artifact`, giữ 14 ngày). Có artifact thì khi Firebase lỗi vẫn tải được bản đã build.
+- **Logic phát hành nằm trong fastlane (§12.6, từ T15g).** Mỗi job chỉ chuẩn bị môi trường, ghi file secret rồi gọi **một** lane: `bundle exec fastlane distribute_qa` / `distribute_prod`. Đây chính là lệnh user chạy ở máy. Kiểm tra version, ghi chú phát hành, build và upload đều nằm trong lane; `cd.yml` không chứa bash logic.
+- **Các bước của mỗi job:**
+  1. `actions/checkout@v4` với `fetch-depth: 0` (cần cho ghi chú phát hành và kiểm tra tag).
+  2. `ruby/setup-ruby@v1` với `bundler-cache: true`; version Ruby lấy từ `.ruby-version`.
+  3. Giống CI: "Write env secrets" (§4b), Temurin 21, `setup-gradle` (`cache-read-only: true`), chấp nhận license SDK.
+  4. **Write credentials:** ghi secret ra đúng đường dẫn mà lane đọc (bảng §12.3) bằng `printf '%s'` qua `env:`, không echo. Thiếu secret → fail với message rõ ràng. Job qa chỉ ghi file của qa.
+  5. `bundle exec fastlane distribute_qa` (job prod: `distribute_prod`).
+  6. Lưu APK làm artifact (`actions/upload-artifact`, giữ 14 ngày, `if: always()`, `if-no-files-found: ignore`): Firebase lỗi vẫn tải được bản đã build. Bước này nằm trong `cd.yml` vì là tính năng của GitHub. Lane đã kiểm tra APK tồn tại.
+  7. Remove secret files (`if: always()`): xoá mọi file ghi ở bước 4 và `configs/env/secrets.toml`.
+- **Không còn** `FIREBASE_APP_ID` / `FIREBASE_GROUPS` trong `env:` của job (đã chuyển vào `fastlane/Fastfile`, §12.3), không còn Firebase CLI / `npx`.
+- **Branch `release/*` cắt trước khi T15g merge** (vd. `release/v1.0.0`) vẫn dùng `cd.yml` cũ (bash) của chính branch đó, vì GitHub chạy workflow theo ref được build. Fastlane chỉ áp dụng cho branch release cắt từ `main` sau T15g.
 
 ### 12.3. Cấu hình & secret
 
-**Không bí mật → commit trong `cd.yml`** (`env:` của từng job): App ID (`1:<số>:android:<hash>`) và alias nhóm tester chỉ là định danh. App ID đã nằm sẵn trong mọi APK có SDK Firebase; không có service account thì không làm được gì.
+**Không bí mật → commit trong `fastlane/Fastfile`** (bảng cấu hình theo môi trường, §12.6; trước T15g nằm trong `env:` của `cd.yml`): App ID (`1:<số>:android:<hash>`) và alias nhóm tester chỉ là định danh. App ID đã nằm sẵn trong mọi APK có SDK Firebase; không có service account thì không làm được gì.
 
-| Job | `FIREBASE_APP_ID` | `FIREBASE_GROUPS` |
+| Môi trường | Firebase App ID | Nhóm tester (alias) |
 |---|---|---|
-| `distribute-qa` | App ID của `com.khangtm.pokepoke.qa` trong `pokepoke2026`: `1:477109968891:android:a2888a4fc232aa4c26355e` | `qa` |
-| `distribute-prod` | App ID của `com.khangtm.pokepoke` trong `pokepoke2026-prod`: `1:702504399810:android:b4dada09372e4efd8d1c5b` | `prod` |
+| qa | App ID của `com.khangtm.pokepoke.qa` trong `pokepoke2026`: `1:477109968891:android:a2888a4fc232aa4c26355e` | `qa` |
+| prod | App ID của `com.khangtm.pokepoke` trong `pokepoke2026-prod`: `1:702504399810:android:b4dada09372e4efd8d1c5b` | `prod` |
 
-`FIREBASE_GROUPS` là **alias** của nhóm (Firebase → App Distribution → Testers & Groups → tên nhóm → alias), không phải tên hiển thị.
+Nhóm tester là **alias** của nhóm (Firebase → App Distribution → Testers & Groups → tên nhóm → alias), không phải tên hiển thị.
 
 **Bí mật → GitHub → Settings → Environments.** Mỗi Environment có bộ giá trị riêng nhưng **cùng tên**, nên workflow không phải phân nhánh theo môi trường.
 
-| Secret | `qa` | `prod` |
-|---|---|---|
-| `FIREBASE_SERVICE_ACCOUNT` | JSON key của service account `github-cd` thuộc `pokepoke2026` | JSON key của service account `github-cd` thuộc `pokepoke2026-prod` |
-| `RELEASE_KEYSTORE_BASE64` | — | `base64 -i configs/signing/release.keystore` |
-| `RELEASE_PROPERTIES` | — | nội dung `configs/signing/release.properties` |
-| `ENV_SECRETS_TOML` (secret của repo, đã có, §4b) | dùng chung | dùng chung |
+| Secret | `qa` | `prod` | CI ghi ra file (= file có sẵn ở máy user, lane đọc) |
+|---|---|---|---|
+| `FIREBASE_SERVICE_ACCOUNT` | JSON key của service account `github-cd` thuộc `pokepoke2026` | JSON key của service account `github-cd` thuộc `pokepoke2026-prod` | qa: `configs/credentials/github-cd.json`; prod: `configs/credentials/prod-github-cd.json` |
+| `RELEASE_KEYSTORE_BASE64` | — | `base64 -i configs/signing/release.keystore` | `configs/signing/release.keystore` (`base64 -d`) |
+| `RELEASE_PROPERTIES` | — | nội dung `configs/signing/release.properties` | `configs/signing/release.properties` |
+| `ENV_SECRETS_TOML` (secret của repo, đã có, §4b) | dùng chung | dùng chung | `configs/env/secrets.toml` |
+
+Mọi đường dẫn trên đều đã nằm trong `.gitignore` (`/configs/credentials/`, `/configs/signing/release.*`, `/configs/env/secrets.toml`). Ở máy user, các file này có sẵn; trên CI, chúng được ghi từ secret trước khi gọi lane và xoá ở bước cuối (§12.2).
 
 - **Environment `prod`:** bật *Required reviewers* (user) và *Deployment branches and tags* chỉ cho tag `v*`.
 - **Environment `qa`:** chỉ cho branch `release/*` (*Selected branches and tags* → luật Branch `release/*`). Bản qa luôn build từ branch release, không build từ `main`; chạy tay từ `main` sẽ bị Environment từ chối.
-- **Service account riêng `github-cd`, chỉ có role Firebase App Distribution Admin** (Google Cloud Console → IAM & Admin → Service accounts), mỗi project một cái. Tạo key JSON, dán vào secret, rồi **xoá file key ở máy**.
+- **Service account riêng `github-cd`, chỉ có role Firebase App Distribution Admin** (Google Cloud Console → IAM & Admin → Service accounts), mỗi project một cái. Tạo key JSON, dán vào secret, và giữ một bản ở `configs/credentials/` (tên file theo bảng trên) để chạy lane ở máy (§12.6).
 - **Không dùng `firebase-adminsdk-…`:** service account này có quyền quản trị toàn bộ Firebase (Auth, Firestore, Storage, cấu hình...). Lộ key thì mất cả project. CD chỉ cần quyền phát bản.
-- **Không bao giờ commit hay in ra** JSON key, keystore, mật khẩu (CLAUDE.md).
+- **Không bao giờ commit hay in ra** JSON key, keystore, mật khẩu (CLAUDE.md). Agent không đọc nội dung các file này, chỉ kiểm tra file có tồn tại.
 
 ### 12.4. Việc user làm tay (một lần, trước khi workflow chạy được)
 
@@ -586,7 +581,7 @@ Hai Firebase project, mỗi môi trường một project. Prod tách khỏi qa: 
 5. **GitHub → Settings → Environments:**
    - ✅ Tạo `qa` và `prod`, thêm secret theo bảng 12.3.
    - `prod`: bật Required reviewers và giới hạn tag `v*`.
-6. **Xoá file key JSON ở máy** sau khi đã dán vào secret.
+6. ✅ **Đặt 2 file key JSON ở máy:** `configs/credentials/github-cd.json` (qa) và `configs/credentials/prod-github-cd.json` (prod), dùng cho lane fastlane (§12.6).
 7. **Chạy thử:** tạo `release/v1.0.0` từ `main` (§12.5; `version.properties` phải là 1.0.0), rồi Actions → *CD · Firebase App Distribution* → *Run workflow* → branch `release/v1.0.0`, `env = qa`; hoặc merge một PR bump version vào branch đó. Tester nhận email mời và cài bằng app *Firebase App Tester*.
 
 ### 12.5. Quy trình release (mỗi version một branch `release/vX.Y.Z`)
@@ -613,8 +608,8 @@ Luồng của user:
 | **Cắt release** (mới hoặc hotfix) | tạo `release/vX.Y.Z` ở máy, commit sửa version, `git push -u origin release/vX.Y.Z` | user | — |
 | **Fix bug của bản release** | branch `fix/<slug>` từ `release/vX.Y.Z`, PR vào `release/vX.Y.Z` (1 commit, như task) | agent | — |
 | **Bump version** (PR đổi `version.properties`) | branch `bump/vX.Y.Z-<versionCode>` từ `release/vX.Y.Z`, chỉ sửa `version.properties` (`versionName` / `versionCode` sửa tay); PR vào `release/vX.Y.Z`. Lệch tên branch thì build qa fail | agent hoặc user | qa |
-| **Build tay** | Actions → *CD · Firebase App Distribution* → *Run workflow*, chọn branch `release/vX.Y.Z`, `env = qa` | user | qa |
-| **Phát prod** | `git tag vX.Y.Z <commit trên release/vX.Y.Z> && git push origin vX.Y.Z` | user | prod |
+| **Build tay** | Actions → *CD · Firebase App Distribution* → *Run workflow*, chọn branch `release/vX.Y.Z`, `env = qa`; hoặc ở máy: `bundle exec fastlane distribute_qa` trên `release/vX.Y.Z` (§12.6) | user | qa |
+| **Phát prod** | `git tag vX.Y.Z <commit trên release/vX.Y.Z> && git push origin vX.Y.Z`; hoặc ở máy: `git switch --detach vX.Y.Z` rồi `bundle exec fastlane distribute_prod` (tag đã push; **không** qua bước duyệt của Environment `prod`, §12.6) | user | prod |
 | **Đưa fix về `main`** (lúc nào cũng được, nên làm sớm để ít conflict) | branch `merge/release-vX.Y.Z-<ngày>` tạo từ `release/vX.Y.Z` rồi `git merge origin/main` (giải conflict ở đây); PR vào `main` | agent hoặc user | — |
 
 - **`versionName` / `versionCode` do user sửa tay** (commit cắt release và PR bump). CD không kiểm tra `versionCode`; user tự chịu trách nhiệm tăng nó (store không nhận `versionCode` không tăng).
@@ -629,3 +624,89 @@ Luồng của user:
   - Chỉ khi `main` chưa có commit mới kể từ lần đồng bộ trước thì PR thẳng mới merge được; trường hợp này hiếm nên không dùng.
 - **PR merge về `main` chứa nhiều commit**, gồm các fix và bump. Đây là ngoại lệ duy nhất của luật "mỗi PR một commit" (CLAUDE.md). Commit merge vẫn tạo một bong bóng trên `main`.
 - **Ruleset `protect-main` áp dụng cho cả `release/**`** (§10): bắt buộc PR, check `build` xanh, cấm push thẳng, force push và xoá branch.
+
+### 12.6. Fastlane (từ T15g)
+
+Logic phát hành nằm ở **một chỗ** (`fastlane/Fastfile`) và chạy giống hệt ở máy user và trên GitHub. Khác biệt duy nhất: trên GitHub, job phải ghi file service account (và khóa ký với prod) từ secret trước khi gọi lane (§12.2); ở máy user, các file này có sẵn.
+
+**File:**
+
+| File | Nội dung | Commit |
+|---|---|---|
+| `Gemfile` + `Gemfile.lock` | `source "https://rubygems.org"`; `gem "fastlane"`, ghim version bằng lock (bản stable mới nhất lúc làm T15g); nạp plugin bằng `eval_gemfile("fastlane/Pluginfile")` | có |
+| `.ruby-version` | Ruby dùng chung cho máy và CI (xem "Ruby" bên dưới) | có |
+| `fastlane/Appfile` | `package_name("com.khangtm.pokepoke")`, không chứa secret | có |
+| `fastlane/Pluginfile` | `gem "fastlane-plugin-firebase_app_distribution"` (plugin chính chủ của Firebase) | có |
+| `fastlane/Fastfile` | các lane + bảng cấu hình theo môi trường | có |
+| `fastlane/report.xml`, `fastlane/README.md`, `fastlane/test_output/` | fastlane tự sinh | không (`.gitignore`) |
+
+**Cấu hình theo môi trường** (hằng số đầu `Fastfile`; không bí mật, lý do ở §12.3):
+
+| | qa | prod |
+|---|---|---|
+| Gradle task | `:app:assembleQaRelease` | `:app:assembleProdRelease` |
+| APK | `app/build/outputs/apk/qa/release/app-qa-release.apk` | `app/build/outputs/apk/prod/release/app-prod-release.apk` |
+| Firebase App ID | `1:477109968891:android:a2888a4fc232aa4c26355e` | `1:702504399810:android:b4dada09372e4efd8d1c5b` |
+| Nhóm tester (alias) | `qa` | `prod` |
+| File service account | `configs/credentials/github-cd.json` | `configs/credentials/prod-github-cd.json` |
+| Khóa ký | debug (`configs/signing/debug.*`, đã commit) | `configs/signing/release.keystore` + `release.properties` |
+
+**Lane** (`platform :android`):
+
+| Lane | Loại | Việc |
+|---|---|---|
+| `distribute_qa` | public | `distribute(env: :qa, dry_run:)` |
+| `distribute_prod` | public | `distribute(env: :prod, dry_run:)` |
+| `distribute` | private | gọi lần lượt 5 lane dưới, dừng ở lane đầu tiên fail |
+| `check_version` | private | qa: branch = `release/v<version>`; prod: HEAD có tag `v<version>` và commit nằm trên `origin/release/v<version>` |
+| `check_inputs` | private | có file service account; prod: có `configs/signing/release.*`; ở máy: working tree sạch và đã push |
+| `release_notes` | private | ghi `build/cd/notes.txt` |
+| `build` | private | `gradle(task: ...)` rồi kiểm tra APK tồn tại |
+| `upload` | private | in tóm tắt (vd. `qa · 1.0.0 (1) · a1b2c3d → nhóm qa`), rồi `firebase_app_distribution(app:, groups:, android_artifact_type: "APK", android_artifact_path:, release_notes_file:, service_credentials_file:)` |
+
+- **`dry_run:true`** (cả hai lane public): chạy hết, kể cả build và in tóm tắt, chỉ bỏ qua upload. Dùng để thử ở máy và cho DoD.
+- **Không hỏi xác nhận.** Gõ `distribute_qa` / `distribute_prod` đã là xác nhận; các check đã chặn mọi trường hợp phát sai; lane chạy cả trên CI, nơi không có ai trả lời. Thấy tóm tắt sai thì Ctrl+C.
+- Mọi lỗi dùng `UI.user_error!` với message rõ ràng, vd. "branch main nhưng version.properties là 1.0.0 (cần branch release/v1.0.0)".
+- Lệnh git gọi qua `sh` với **mảng tham số** (không ghép chuỗi shell).
+
+**Điều kiện chạy.** `version` = `<versionMajor>.<versionMinor>.<versionPatch>` đọc từ `version.properties` ở HEAD. Ở máy, lane tự chạy `git fetch origin --tags` trước khi kiểm tra.
+
+| Điều kiện | `distribute_qa` | `distribute_prod` |
+|---|---|---|
+| Vị trí code | branch hiện tại = `release/v<version>` | HEAD có tag `v<version>` |
+| Lấy branch / tag từ đâu | CI (`is_ci`): `GITHUB_REF_NAME`; máy: `git branch --show-current` | CI: `GITHUB_REF_NAME`; máy: `git tag --points-at HEAD`, tìm `v<version>` |
+| Nằm trên đúng release | (đúng sẵn nhờ tên branch) | commit của tag nằm trên `origin/release/v<version>` (`git branch -r --contains HEAD`) |
+| Đã push (chỉ ở máy) | HEAD = `origin/release/v<version>` | tag có trên origin và trỏ đúng commit HEAD (`git ls-remote origin refs/tags/v<version>`) |
+| Working tree sạch (chỉ ở máy) | bắt buộc | bắt buộc |
+| File service account | `configs/credentials/github-cd.json` | `configs/credentials/prod-github-cd.json` |
+| Khóa ký | không cần | `configs/signing/release.keystore` + `release.properties` |
+
+Trên CI, "đã push" luôn đúng (checkout lấy đúng ref). Không kiểm tra tree sạch vì job vừa ghi file secret vào working tree (đều đã gitignore, nhưng không cần kiểm tra). Điều kiện riêng của GitHub (trigger, Environment `qa` / `prod`, bước duyệt) nằm ở §12.2, §12.3; lane không biết.
+
+**Ghi chú phát hành** (giữ nguyên logic của T15f):
+- Dòng đầu: `<versionName> (<versionCode>) · <7 ký tự SHA của HEAD>`, rồi một dòng trống, rồi danh sách commit `git log --no-merges --pretty='- %s'`.
+- qa: commit từ lần đổi `version.properties` trước đó tới HEAD (`git log -n 2 --format=%H -- version.properties`, dòng thứ hai là mốc), tối đa 30. Chưa có mốc → 30 commit gần nhất.
+- prod: commit từ tag `v*` trước (`git describe --tags --abbrev=0 --match 'v*' <tag>^`) tới tag hiện tại. Chưa có tag trước → 30 commit gần nhất.
+
+**Xác thực Firebase:** `service_credentials_file` trỏ tới file service account ở bảng trên, cùng service account `github-cd` (chỉ role App Distribution Admin, §12.3) cho cả máy và CI. Không dùng `firebase login` / `firebase_cli_token`, không cần Node hay firebase-tools.
+
+**Ruby:** kiểm tra fastlane (bản đã ghim) chạy được với Ruby của máy user (4.0.x). Được → `.ruby-version` ghi đúng bản đó, CI dùng cùng bản qua `setup-ruby`. Không được → ghim bản Ruby 3.x mới nhất mà fastlane hỗ trợ, ghi `decisions.md`, và thêm hướng dẫn cài (`mise` / `rbenv`) vào mục "Ở máy" bên dưới.
+
+**Ở máy user:**
+
+```sh
+bundle install                                    # một lần
+
+# qa
+git switch release/vX.Y.Z && git pull --ff-only
+bundle exec fastlane distribute_qa                # thử trước: distribute_qa dry_run:true
+
+# prod (tag đã push)
+git switch --detach vX.Y.Z
+bundle exec fastlane distribute_prod
+```
+
+Cần có sẵn: JDK 21 + Android SDK, 2 file service account (§12.3), `configs/signing/release.*` (prod), `configs/env/secrets.toml` nếu có (§4b).
+
+- **Phát prod từ máy bỏ qua bước duyệt của Environment `prod`** (user đã chấp nhận). Bù lại, lane vẫn chặn khi tag sai hoặc không có ở HEAD, commit không nằm trên `release/<tag>`, tree chưa sạch, hoặc tag chưa push.
+- **Agent** chỉ chạy `distribute_*` với `dry_run:true` (phát cho tester thật là việc của user), không đọc hay in nội dung `configs/credentials/*.json`, chỉ kiểm tra file có tồn tại.
