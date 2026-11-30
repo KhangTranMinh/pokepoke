@@ -13,6 +13,7 @@
 |---|---|---|
 | dev | `pokepoke-dev` | `dev.pokepoke.com` |
 | qa | `pokepoke-qa` | `qa.pokepoke.com` |
+| stg | `pokepoke-stg` | `stg.pokepoke.com` |
 | prod | `pokepoke` | `pokepoke.com` |
 
 - Manifest dùng placeholder `${DEEPLINK_SCHEME}` / `${DEEPLINK_HOST}`; `:app` cung cấp `DeepLinkConfig(setOf(BuildConfig.DEEPLINK_SCHEME), setOf(BuildConfig.DEEPLINK_HOST))`. Không hardcode scheme / host ở đâu khác (kể cả debugtool: chip mẫu dựng từ `DeepLinkConfig` inject qua Hilt).

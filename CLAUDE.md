@@ -4,7 +4,7 @@
 
 - Remote: `https://github.com/KhangTranMinh/pokepoke.git` (branch chính: `main`).
 - **`main` được bảo vệ (ruleset):** không push thẳng, không force push; chỉ merge qua PR khi CI (`.github/workflows/ci.yml`) xanh; chỉ cho phép **Create a merge commit** (mỗi PR là một "bong bóng" trên cây git: rẽ ra, 1 commit `Txx`, nhập lại bằng commit merge). **Chỉ user merge PR** — agent không bao giờ merge, không bypass rule.
-- **CD:** workflow *Distribute · QA* (`.github/workflows/distribute-qa.yml`, tự chạy khi merge PR `bump/` chỉ đổi `version.properties` vào `release/**`) và *Distribute · Prod* (`distribute-prod.yml`, tag `v*`) gọi lane fastlane cùng tên `distribute_qa` / `distribute_prod` (Firebase App Distribution) — xem `docs/design/build.md` §12.2, §12.6. User chạy được cùng lane ở máy. Agent không tạo / xoá branch `release/*`, không push tag, chỉ chạy lane với `dry_run:true`.
+- **CD:** workflow *Distribute · QA* (`.github/workflows/distribute-qa.yml`, tự chạy khi merge PR `bump/` chỉ đổi `version.properties` vào `release/**`) , *Distribute · STG* (`distribute-stg.yml`, chỉ chạy tay từ `release/*`) và *Distribute · Prod* (`distribute-prod.yml`, tag `v*`) gọi lane fastlane cùng tên `distribute_qa` / `distribute_stg` / `distribute_prod` (Firebase App Distribution) — xem `docs/design/build.md` §12.2, §12.6. User chạy được cùng lane ở máy. Agent không tạo / xoá branch `release/*`, không push tag, chỉ chạy lane với `dry_run:true`.
 - **Chỉ được dùng token trong `configs/credentials/.env` (biến `GITHUB_TOKEN`)** cho mọi thao tác với GitHub của project này. KHÔNG dùng token/credential global (osxkeychain, `gh auth`, `GITHUB_TOKEN`/`GH_TOKEN` có sẵn trong shell, ...).
 - `git push/pull/fetch`: repo đã được cấu hình credential helper local (`git config --local credential.helper`) đọc token từ `configs/credentials/.env` và đã tắt helper global. Không sửa / không thêm helper khác; không nhúng token vào remote URL.
 - `gh` CLI / GitHub API: luôn truyền token từ file, ví dụ:
@@ -58,9 +58,9 @@
 | Mục đích | Lệnh |
 |---|---|
 | Build (mọi variant; `prodRelease` cần `configs/signing/release.*`) | `./gradlew assembleDebug assembleRelease` |
-| Build một variant | `./gradlew :app:assembleDevDebug` (hoặc `QaDebug`, `QaRelease`, `ProdDebug`, `ProdRelease`) |
+| Build một variant | `./gradlew :app:assembleDevDebug` (hoặc `QaDebug`, `QaRelease`, `StgDebug`, `StgRelease`, `ProdDebug`, `ProdRelease`) |
 | Unit test `:app` | `./gradlew :app:testDevDebugUnitTest` |
 | Check một module | `./gradlew :<module>:check` |
 | Ghi / kiểm tra screenshot | `./gradlew recordRoborazziDebug` / `./gradlew verifyRoborazziDebug` |
 | Toàn bộ | `./gradlew check verifyRoborazziDebug koverVerify` |
-| Phát qa / prod (user; agent chỉ `dry_run:true`) | `bundle exec fastlane distribute_qa` / `distribute_prod` (build.md §12.6) |
+| Phát qa / stg / prod (user; agent chỉ `dry_run:true`) | `bundle exec fastlane distribute_qa` / `distribute_stg` / `distribute_prod` (build.md §12.6) |
