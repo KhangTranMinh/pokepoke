@@ -1,0 +1,213 @@
+# CD bằng fastlane: phát APK qa / prod cho tester qua Firebase App Distribution.
+# Thiết kế, bảng điều kiện, cách chạy ở máy: docs/design/build.md §12.6 (chạy trên GitHub: §12.2).
+#   bundle exec fastlane distribute_qa   [dry_run:true]   # trên branch release/vX.Y.Z
+#   bundle exec fastlane distribute_prod [dry_run:true]   # HEAD có tag vX.Y.Z (tag đã push)
+# Không chứa bí mật: App ID / alias nhóm chỉ là định danh (build.md §12.3). Service account, khóa ký nằm ngoài repo.
+
+default_platform(:android)
+
+ROOT = File.expand_path("..", __dir__)
+NOTES_FILE = File.join(ROOT, "build", "cd", "notes.txt")
+MAX_NOTES_COMMITS = 30
+
+# Cấu hình theo môi trường (build.md §12.6).
+ENVS = {
+  qa: {
+    task: ":app:assembleQaRelease",
+    apk: "app/build/outputs/apk/qa/release/app-qa-release.apk",
+    app_id: "1:477109968891:android:a2888a4fc232aa4c26355e", # com.khangtm.pokepoke.qa @ pokepoke2026
+    group: "qa",
+    service_account: "configs/credentials/github-cd.json",
+    signing: [],
+  },
+  prod: {
+    task: ":app:assembleProdRelease",
+    apk: "app/build/outputs/apk/prod/release/app-prod-release.apk",
+    app_id: "1:702504399810:android:b4dada09372e4efd8d1c5b", # com.khangtm.pokepoke @ pokepoke2026-prod
+    group: "prod",
+    service_account: "configs/credentials/prod-github-cd.json",
+    signing: ["configs/signing/release.keystore", "configs/signing/release.properties"],
+  },
+}.freeze
+
+# --- Helper (không phải lane) ---
+
+# Chạy git ở thư mục gốc repo; tham số là mảng, không qua shell. Lỗi git -> trả chuỗi rỗng (không raise).
+def git(*args)
+  sh("git", *args, chdir: ROOT, log: false, separate_stderr: true, error_callback: ->(_) {}).to_s.strip
+end
+
+def git!(*args)
+  sh("git", *args, chdir: ROOT, log: false, separate_stderr: true).to_s.strip
+end
+
+def ci?
+  FastlaneCore::Helper.is_ci?
+end
+
+def version_props
+  props = {}
+  File.readlines(File.join(ROOT, "version.properties")).each do |line|
+    key, value = line.strip.split("=", 2)
+    props[key] = value.to_s.strip if key && value
+  end
+  props
+end
+
+def version_name
+  p = version_props
+  "#{p['versionMajor']}.#{p['versionMinor']}.#{p['versionPatch']}"
+end
+
+def version_code
+  version_props["versionCode"]
+end
+
+# Tag của prod: CI lấy từ GITHUB_REF_NAME; ở máy lấy tag trỏ vào HEAD (ưu tiên v<version>).
+def prod_tag
+  expected = "v#{version_name}"
+  if ci?
+    ref = ENV["GITHUB_REF"].to_s
+    unless ref.start_with?("refs/tags/v")
+      UI.user_error!("Phát prod phải chạy từ tag v* (đang chạy từ #{ref.empty? ? 'ref không xác định' : ref})")
+    end
+    ENV["GITHUB_REF_NAME"].to_s
+  else
+    tags = git("tag", "--points-at", "HEAD").split("\n").map(&:strip).reject(&:empty?)
+    UI.user_error!("HEAD không có tag nào (cần tag #{expected} trỏ vào HEAD)") if tags.empty?
+    tags.include?(expected) ? expected : tags.find { |t| t.start_with?("v") } || tags.first
+  end
+end
+
+def qa_branch
+  ci? ? ENV["GITHUB_REF_NAME"].to_s : git("branch", "--show-current")
+end
+
+platform :android do
+  desc "Phát bản qaRelease cho nhóm qa (chạy trên branch release/vX.Y.Z). Tuỳ chọn: dry_run:true"
+  lane :distribute_qa do |options|
+    distribute(env: :qa, dry_run: options[:dry_run])
+  end
+
+  desc "Phát bản prodRelease cho nhóm prod (HEAD có tag vX.Y.Z đã push). Tuỳ chọn: dry_run:true"
+  lane :distribute_prod do |options|
+    distribute(env: :prod, dry_run: options[:dry_run])
+  end
+
+  private_lane :distribute do |options|
+    env = options[:env]
+    dry_run = options[:dry_run].to_s == "true"
+    check_version(env: env)
+    check_inputs(env: env)
+    release_notes(env: env)
+    build(env: env)
+    upload(env: env, dry_run: dry_run)
+  end
+
+  # Version khớp branch (qa) / tag + branch release (prod). Ở máy: fetch trước khi kiểm tra.
+  private_lane :check_version do |options|
+    env = options[:env]
+    git!("fetch", "origin", "--tags") unless ci?
+    version = version_name
+    release_branch = "release/v#{version}"
+
+    if env == :qa
+      branch = qa_branch
+      if branch != release_branch
+        UI.user_error!("branch #{branch.empty? ? '(detached HEAD)' : branch} nhưng version.properties là #{version} (cần branch #{release_branch})")
+      end
+      UI.success("Branch #{branch} khớp version.properties.")
+    else
+      tag = prod_tag
+      expected = "v#{version}"
+      if tag != expected
+        UI.user_error!("Tag #{tag} không khớp version.properties (cần #{expected})")
+      end
+      on_branches = git("branch", "-r", "--contains", "HEAD").split("\n").map(&:strip)
+      unless on_branches.include?("origin/#{release_branch}")
+        UI.user_error!("Commit của tag #{tag} không nằm trên branch #{release_branch} (không phát prod từ main hay từ branch version khác)")
+      end
+      UI.success("Tag #{tag} hợp lệ.")
+    end
+  end
+
+  # File cần có; ở máy thêm: working tree sạch và đã push.
+  private_lane :check_inputs do |options|
+    env = options[:env]
+    cfg = ENVS.fetch(env)
+    ([cfg[:service_account]] + cfg[:signing]).each do |path|
+      UI.user_error!("Thiếu file #{path} (build.md §12.3)") unless File.file?(File.join(ROOT, path))
+    end
+
+    unless ci?
+      UI.user_error!("Working tree chưa sạch (commit hoặc stash trước khi phát)") unless git!("status", "--porcelain").empty?
+      head = git!("rev-parse", "HEAD")
+      version = version_name
+      if env == :qa
+        remote = git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/release/v#{version}")
+        if remote != head
+          UI.user_error!("HEAD chưa được push lên origin/release/v#{version} (git push trước khi phát)")
+        end
+      else
+        tag = "v#{version}"
+        shas = git("ls-remote", "origin", "refs/tags/#{tag}", "refs/tags/#{tag}^{}").split("\n").map { |l| l.split.first }
+        UI.user_error!("Tag #{tag} chưa có trên origin (git push origin #{tag} trước khi phát)") if shas.empty?
+        UI.user_error!("Tag #{tag} trên origin không trỏ vào HEAD") unless shas.include?(head)
+      end
+    end
+  end
+
+  # Ghi build/cd/notes.txt: dòng đầu "<versionName> (<versionCode>) · <sha7>", dòng trống, rồi danh sách commit.
+  private_lane :release_notes do |options|
+    env = options[:env]
+    short_sha = git!("rev-parse", "--short=7", "HEAD")
+    header = "#{version_name} (#{version_code}) · #{short_sha}"
+    log_args = ["log", "--no-merges", "--pretty=- %s"]
+
+    if env == :qa
+      # Dòng thứ hai là lần đổi version.properties trước đó (mốc); chưa có thì lấy 30 commit gần nhất.
+      base = git("log", "-n", "2", "--format=%H", "--", "version.properties").split("\n")[1].to_s.strip
+      range = base.empty? ? "HEAD" : "#{base}..HEAD"
+      commits = git!(*log_args, "-n", MAX_NOTES_COMMITS.to_s, range)
+    else
+      tag = prod_tag
+      prev = git("describe", "--tags", "--abbrev=0", "--match", "v*", "#{tag}^")
+      commits = if prev.empty?
+                  git!(*log_args, "-n", MAX_NOTES_COMMITS.to_s, tag)
+                else
+                  git!(*log_args, "#{prev}..#{tag}")
+                end
+    end
+
+    FileUtils.mkdir_p(File.dirname(NOTES_FILE))
+    File.write(NOTES_FILE, "#{header}\n\n#{commits}\n")
+    UI.message("Ghi chú phát hành:\n#{File.read(NOTES_FILE)}")
+  end
+
+  private_lane :build do |options|
+    cfg = ENVS.fetch(options[:env])
+    gradle(task: cfg[:task], project_dir: ROOT, gradle_path: File.join(ROOT, "gradlew"), flags: "--stacktrace")
+    apk = File.join(ROOT, cfg[:apk])
+    UI.user_error!("Không thấy APK tại #{cfg[:apk]}") unless File.file?(apk)
+  end
+
+  private_lane :upload do |options|
+    env = options[:env]
+    cfg = ENVS.fetch(env)
+    short_sha = git!("rev-parse", "--short=7", "HEAD")
+    UI.important("#{env} · #{version_name} (#{version_code}) · #{short_sha} → nhóm #{cfg[:group]}")
+
+    if options[:dry_run]
+      UI.important("dry_run: bỏ qua upload lên Firebase App Distribution")
+    else
+      firebase_app_distribution(
+        app: cfg[:app_id],
+        groups: cfg[:group],
+        android_artifact_type: "APK",
+        android_artifact_path: File.join(ROOT, cfg[:apk]),
+        release_notes_file: NOTES_FILE,
+        service_credentials_file: File.join(ROOT, cfg[:service_account]),
+      )
+    end
+  end
+end
