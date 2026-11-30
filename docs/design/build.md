@@ -726,7 +726,8 @@ Trên CI, "đã push" luôn đúng (checkout lấy đúng ref). Không kiểm tr
 **Ở máy user:**
 
 ```sh
-bundle install                                    # một lần
+bundle config set --local path vendor/bundle     # một lần: gem cài trong repo (gitignore), không ghi vào thư mục gem của Homebrew
+bundle install                                    # một lần (và sau mỗi lần Gemfile.lock đổi)
 
 # qa
 git switch release/vX.Y.Z && git pull --ff-only
