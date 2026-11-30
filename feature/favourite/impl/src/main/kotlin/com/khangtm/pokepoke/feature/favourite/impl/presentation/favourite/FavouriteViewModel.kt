@@ -29,7 +29,7 @@ internal class FavouriteViewModel @Inject constructor(
     private val navigator: Navigator,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<FavouriteUiState>(FavouriteUiState.Loading)
+    private val _uiState = MutableStateFlow(FavouriteUiState())
     val uiState: StateFlow<FavouriteUiState> = _uiState.asStateFlow()
 
     private var observeJob: Job? = null
@@ -42,14 +42,12 @@ internal class FavouriteViewModel @Inject constructor(
         when (action) {
             FavouriteUiAction.Login -> navigator.execute(NavRequest.Push(LoginNavKey(pending = null)))
             FavouriteUiAction.Retry -> {
-                _uiState.value = FavouriteUiState.Loading
+                _uiState.update { it.copy(content = FavouriteContent.Loading) }
                 observe()
             }
             is FavouriteUiAction.OpenDetails -> openDetails(action.pokemonId)
             is FavouriteUiAction.Remove -> remove(action.pokemonId)
-            FavouriteUiAction.MessageShown -> _uiState.update { state ->
-                if (state is FavouriteUiState.Content) state.copy(message = null) else state
-            }
+            FavouriteUiAction.MessageShown -> _uiState.update { it.copy(message = null) }
         }
     }
 
@@ -57,30 +55,26 @@ internal class FavouriteViewModel @Inject constructor(
         observeJob?.cancel()
         observeJob = viewModelScope.launch {
             observeFavouriteState().collect { result ->
-                _uiState.update { current ->
-                    when (result) {
-                        is AppResult.Failure -> FavouriteUiState.Error(result.error)
-                        is AppResult.Success -> when (val state = result.value) {
-                            FavouriteState.LoggedOut -> FavouriteUiState.LoggedOut
-                            is FavouriteState.Items ->
-                                if (state.items.isEmpty()) {
-                                    FavouriteUiState.Empty
-                                } else {
-                                    FavouriteUiState.Content(
-                                        items = state.items.map { it.pokemon },
-                                        message = (current as? FavouriteUiState.Content)?.message,
-                                    )
-                                }
-                        }
+                val content = when (result) {
+                    is AppResult.Failure -> FavouriteContent.Error(result.error)
+                    is AppResult.Success -> when (val state = result.value) {
+                        FavouriteState.LoggedOut -> FavouriteContent.LoggedOut
+                        is FavouriteState.Items ->
+                            if (state.items.isEmpty()) {
+                                FavouriteContent.Empty
+                            } else {
+                                FavouriteContent.Items(state.items.map { it.pokemon })
+                            }
                     }
                 }
+                _uiState.update { it.copy(content = content) }
             }
         }
     }
 
     private fun remove(pokemonId: Int) {
         // The name comes from the items on screen, read before the removal makes the list emit again.
-        val name = (_uiState.value as? FavouriteUiState.Content)
+        val name = (_uiState.value.content as? FavouriteContent.Items)
             ?.items?.firstOrNull { it.id == pokemonId }?.name
         viewModelScope.launch {
             val message = when (removeFavourite(pokemonId)) {
@@ -90,9 +84,7 @@ internal class FavouriteViewModel @Inject constructor(
                 )
                 is AppResult.Failure -> UiMessage(R.string.favourite_remove_error)
             }
-            _uiState.update { state ->
-                if (state is FavouriteUiState.Content) state.copy(message = message) else state
-            }
+            _uiState.update { it.copy(message = message) }
         }
     }
 

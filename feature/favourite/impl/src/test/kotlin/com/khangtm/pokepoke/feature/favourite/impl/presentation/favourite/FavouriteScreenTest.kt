@@ -79,7 +79,7 @@ class FavouriteScreenTest {
     @Test
     fun `the remove button of a card sends Remove`() = runComposeUiTest {
         val actions = mutableListOf<FavouriteUiAction>()
-        show(FavouriteUiState.Content(FavouriteSamples.items.take(1)), actions)
+        show(FavouriteUiState(FavouriteContent.Items(FavouriteSamples.items.take(1))), actions)
 
         onNodeWithContentDescription(string(R.string.favourite_remove)).performClick()
 
@@ -100,8 +100,21 @@ class FavouriteScreenTest {
     @Test
     fun `a message is shown as a snackbar and reported as shown`() = runComposeUiTest {
         val actions = mutableListOf<FavouriteUiAction>()
-        show(FavouriteUiState.Content(FavouriteSamples.items, UiMessage(R.string.favourite_remove_error)), actions)
+        show(FavouriteUiState(FavouriteContent.Items(FavouriteSamples.items), UiMessage(R.string.favourite_remove_error)), actions)
 
+        onNodeWithText(string(R.string.favourite_remove_error)).assertIsDisplayed()
+        mainClock.advanceTimeBy(10_000)
+        waitForIdle()
+
+        assertTrue(FavouriteUiAction.MessageShown in actions)
+    }
+
+    @Test
+    fun `a message is shown as a snackbar when the list is empty`() = runComposeUiTest {
+        val actions = mutableListOf<FavouriteUiAction>()
+        show(FavouriteUiState(FavouriteContent.Empty, UiMessage(R.string.favourite_remove_error)), actions)
+
+        onNodeWithText(string(R.string.favourite_empty_title)).assertIsDisplayed()
         onNodeWithText(string(R.string.favourite_remove_error)).assertIsDisplayed()
         mainClock.advanceTimeBy(10_000)
         waitForIdle()

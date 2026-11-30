@@ -20,11 +20,11 @@ internal object FavouriteSamples {
         pokemon(133, "eevee"), pokemon(150, "mewtwo"),
     )
 
-    val loading = FavouriteUiState.Loading
-    val loggedOut = FavouriteUiState.LoggedOut
-    val empty = FavouriteUiState.Empty
-    val content = FavouriteUiState.Content(items)
-    val error = FavouriteUiState.Error(AppError.NoConnection)
+    val loading = FavouriteUiState(FavouriteContent.Loading)
+    val loggedOut = FavouriteUiState(FavouriteContent.LoggedOut)
+    val empty = FavouriteUiState(FavouriteContent.Empty)
+    val content = FavouriteUiState(FavouriteContent.Items(items))
+    val error = FavouriteUiState(FavouriteContent.Error(AppError.NoConnection))
 }
 
 internal class FavouriteStateProvider : PreviewParameterProvider<FavouriteUiState> {

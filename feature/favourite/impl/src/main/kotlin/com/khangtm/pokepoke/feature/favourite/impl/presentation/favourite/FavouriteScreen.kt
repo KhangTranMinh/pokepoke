@@ -39,7 +39,7 @@ internal fun FavouriteScreen(
     modifier: Modifier = Modifier,
 ) {
     MessageEffect(
-        message = (state as? FavouriteUiState.Content)?.message,
+        message = state.message,
         snackbarHostState = snackbarHostState,
         onShown = { onAction(FavouriteUiAction.MessageShown) },
     )
@@ -51,22 +51,22 @@ internal fun FavouriteScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (state) {
-                FavouriteUiState.Loading -> LoadingState()
-                FavouriteUiState.LoggedOut -> EmptyState(
+            when (val content = state.content) {
+                FavouriteContent.Loading -> LoadingState()
+                FavouriteContent.LoggedOut -> EmptyState(
                     title = stringResource(R.string.favourite_login_title),
                     icon = PokeIcons.Lock,
                     actionText = stringResource(R.string.favourite_login_action),
                     onAction = { onAction(FavouriteUiAction.Login) },
                 )
-                FavouriteUiState.Empty -> EmptyState(
+                FavouriteContent.Empty -> EmptyState(
                     title = stringResource(R.string.favourite_empty_title),
                     message = stringResource(R.string.favourite_empty_message),
                     icon = PokeIcons.Favourite,
                 )
-                is FavouriteUiState.Content -> FavouriteGrid(state.items, onAction)
-                is FavouriteUiState.Error -> ErrorState(
-                    error = state.error,
+                is FavouriteContent.Items -> FavouriteGrid(content.items, onAction)
+                is FavouriteContent.Error -> ErrorState(
+                    error = content.error,
                     onRetry = { onAction(FavouriteUiAction.Retry) },
                 )
             }
