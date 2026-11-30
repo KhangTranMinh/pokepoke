@@ -55,3 +55,6 @@ Thumbs.db
 /fastlane/report.xml
 /fastlane/README.md
 /fastlane/test_output/
+# Gem cài trong repo (bundle config set --local path vendor/bundle; build.md §12.6)
+/.bundle/
+/vendor/bundle/
