@@ -2,6 +2,7 @@ package com.khangtm.pokepoke.ui.designsystem
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -28,6 +29,7 @@ object PokeIcons {
     val Clear: ImageVector = Icons.Filled.Clear
     val Close: ImageVector = Icons.Filled.Close
     val Back: ImageVector = Icons.AutoMirrored.Filled.ArrowBack
+    val Forward: ImageVector = Icons.AutoMirrored.Filled.ArrowForward
     val Delete: ImageVector = Icons.Outlined.Delete
     val Lock: ImageVector = Icons.Outlined.Lock
 
