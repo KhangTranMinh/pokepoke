@@ -166,7 +166,7 @@ include(":app", ":debugtool", ":core:common-kotlin", ":core:common-android", ...
 
 | Plugin id | Class | Áp dụng / cấu hình |
 |---|---|---|
-| `pokepoke.android.application` | `AndroidApplicationConventionPlugin` | `com.android.application`; SDK từ catalog; `jvmToolchain(jvm)`; version từ `version.properties` (mục 4); buildTypes `debug` (`applicationIdSuffix = ".debug"`, `versionNameSuffix = "-debug"`) và `release` (giữ `optimization { enable = true }` hiện có); flavor `env` = `dev` / `qa` / `prod`, tắt `devRelease`, signing theo mục 4a; `buildFeatures.buildConfig = true`; `androidResources.generateLocaleConfig = true`; task `verifyReleaseHasNoDebugTool` (mục 5) |
+| `pokepoke.android.application` | `AndroidApplicationConventionPlugin` | `com.android.application`; SDK từ catalog; `jvmToolchain(jvm)`; version từ `version.properties` (mục 4); buildTypes `debug` (`applicationIdSuffix = ".debug"`, `versionNameSuffix = "-debug"`) và `release` (giữ `optimization { enable = true }` hiện có); flavor `env` = `dev` / `qa` / `stg` / `prod`, tắt `devRelease`, signing theo mục 4a; `buildFeatures.buildConfig = true`; `androidResources.generateLocaleConfig = true`; task `verifyReleaseHasNoDebugTool` (mục 5) |
 | `pokepoke.android.library` | `AndroidLibraryConventionPlugin` | `com.android.library`; SDK; `jvmToolchain(jvm)`; `testOptions.unitTests.isIncludeAndroidResources = true`; test deps chung (junit, mockk, turbine, coroutines-test, robolectric, androidx-test-junit, `testImplementation` các module trong `[library].testImplementation` của `structure.toml` (mục 3a; hiện `:core:testing`), trừ module trong `excludeAutoDependencies`); áp dụng `pokepoke.kover`; task `verifyModuleDependencies` (mục 5) |
 | `pokepoke.android.compose` | `AndroidComposeConventionPlugin` | `org.jetbrains.kotlin.plugin.compose`; `buildFeatures.compose = true`; BOM cho implementation/testImplementation/androidTestImplementation; ui, ui-graphics, foundation, material3, material-icons-core, ui-tooling-preview; `debugImplementation` ui-tooling, ui-test-manifest; `testImplementation` ui-test-junit4; Roborazzi plugin + roborazzi, roborazzi-compose, roborazzi-junit-rule; `roborazzi { outputDir = file("src/test/screenshots") }` |
 | `pokepoke.android.feature.api` | `AndroidFeatureApiConventionPlugin` | `pokepoke.android.library`; `android.testFixtures.enable = true`; `api` các module trong `[feature.api]` (mục 3a); `kotlinx-coroutines-core` |
@@ -211,7 +211,7 @@ Viết ở T15c. Khác `build.md` (thiết kế của repo này): README dành c
 1. **Plugin có gì**: bảng plugin id `pokepoke.*` → áp dụng gì (một dòng mỗi plugin).
 2. **Yêu cầu**: version Gradle / AGP / JDK; Gradle plugin ngoài project phải tự khai báo (`compileOnly` trong build-logic: AGP, KGP, compose compiler, KSP, Hilt, Room, Kover, Roborazzi).
 3. **Setup từng bước**: catalog `pokepoke` trong `settings.gradle.kts` (`includeBuild` hiện tại; Maven khi publish); `configs/build/structure.toml` (file mẫu + pattern `*` / `**`); `configs/env/config.toml`, `secrets.example.toml`, `secrets.toml`; `configs/signing/debug.*` (lệnh `keytool` tạo khóa) + `release.*`; các dòng `.gitignore` bắt buộc.
-4. **Quy ước cố định**: flavor dev / qa / prod, tắt `devRelease`, chỉ `prodRelease` ký khóa release, BuildConfig + manifest placeholder từ `config.toml`.
+4. **Quy ước cố định**: flavor dev / qa / stg / prod, tắt `devRelease`, chỉ `prodRelease` ký khóa release, BuildConfig + manifest placeholder từ `config.toml`.
 5. **Task được thêm**: `verifyModuleDependencies`, `verifyReleaseHasNoDebugTool`, Kover verify — fail khi nào, sửa thế nào.
 6. **Lỗi thường gặp**: thiếu `release.properties`, thiếu secret, path sai trong `structure.toml`, artifact trùng giữa hai catalog — message mẫu + cách sửa.
 7. **Publish** (chưa làm): ghi "chưa hỗ trợ" + hướng đi (plugin + catalog `pokepoke` + module `:core:*` cùng version, build.md §1.4, §11); cập nhật khi làm thật.
@@ -231,15 +231,18 @@ Plugin application đọc qua `providers.fileContents(rootProject.layout.project
 
 Cấu hình trong `pokepoke.android.application` (module library **không** có flavor → lệnh của chúng không đổi).
 
-| | dev | qa | prod |
-|---|---|---|---|
-| `applicationIdSuffix` | `.dev` | `.qa` | — |
-| `versionNameSuffix` | `-dev` | `-qa` | — |
-| `BuildConfig` (vd. `BASE_URL`) | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b |
-| Tên app | `src/dev/res/values/non-translation.xml`: `app_name` = "PokePoke Dev" | `src/qa/...`: "PokePoke QA" | không override → `app_name` của `:ui:translation` |
+| | dev | qa | stg (từ T15i) | prod |
+|---|---|---|---|---|
+| `applicationIdSuffix` | `.dev` | `.qa` | `.stg` | — |
+| `versionNameSuffix` | `-dev` | `-qa` | `-stg` | — |
+| `BuildConfig` (vd. `BASE_URL`) | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b |
+| Tên app | `src/dev/res/values/non-translation.xml`: `app_name` = "PokePoke Dev" | `src/qa/...`: "PokePoke QA" | `src/stg/...`: "PokePoke STG" | không override → `app_name` của `:ui:translation` |
+| `:debugtool` | có | có | có | **không** |
+| Khóa ký | debug | debug | debug | debug (`prodDebug`) / release (`prodRelease`) |
 
-- Flavor dimension duy nhất `env`. Kết hợp build type → variant: `devDebug`, `qaDebug`, `qaRelease`, `prodDebug`, `prodRelease`. **Tắt `devRelease`**: `androidComponents { beforeVariants(selector().withFlavor("env" to "dev").withBuildType("release")) { it.enable = false } }`.
-- applicationId ví dụ: `com.khangtm.pokepoke.dev.debug`, `com.khangtm.pokepoke.qa`, `com.khangtm.pokepoke` (prodRelease). Các môi trường cài song song được. versionName ví dụ `1.0.0-dev-debug`, `1.0.0-qa`, `1.0.0`.
+- Flavor dimension duy nhất `env`. Kết hợp build type → variant: `devDebug`, `qaDebug`, `qaRelease`, `stgDebug`, `stgRelease`, `prodDebug`, `prodRelease`. **Tắt `devRelease`**: `androidComponents { beforeVariants(selector().withFlavor("env" to "dev").withBuildType("release")) { it.enable = false } }`.
+- applicationId ví dụ: `com.khangtm.pokepoke.dev.debug`, `com.khangtm.pokepoke.qa`, `com.khangtm.pokepoke.stg`, `com.khangtm.pokepoke` (prodRelease). Các môi trường cài song song được. versionName ví dụ `1.0.0-dev-debug`, `1.0.0-qa`, `1.0.0-stg`, `1.0.0`.
+- **`stg` (staging, từ T15i)**: môi trường giữa qa và prod. Giống qa ở mọi điểm (khóa debug, có `:debugtool`, phát qua Firebase project của qa, chỉ từ branch `release/*`), khác: applicationId / tên app / deeplink riêng, nhóm tester `stg`, và **chỉ phát tay** (§12.2).
 - `@BaseUrl` trong Hilt module của `:app` = `BuildConfig.BASE_URL`. Giá trị theo môi trường **không** nằm trong `build-logic`: đọc từ `configs/env/config.toml` (§4b). PokeAPI chỉ có một môi trường nên `BASE_URL` chỉ khai báo ở `[common]`.
 - **Override `app_name` theo flavor** (ngoại lệ duy nhất của luật "string chỉ ở `:ui:translation`", CLAUDE.md): file `app/src/<flavor>/res/values/non-translation.xml` chỉ được **override key đã có** trong `:ui:translation` (hiện chỉ `app_name`), không thêm key mới, không có `values-vi`. Resource của `:app` thắng resource của library khi merge nên không lỗi trùng; áp dụng cho launcher và mọi chỗ dùng `R.string.app_name`.
 
@@ -294,11 +297,11 @@ Vì sao không dùng cách "chuẩn" `signingConfigs.release { … }` trong DSL 
 
 Thay khóa release: chỉ thay `configs/signing/release.keystore` + sửa `release.properties`, không sửa code; kiểm tra `./gradlew :app:assembleProdRelease` rồi `apksigner verify --print-certs` (SHA-256 phải khác bản `qaRelease`). `storeType = "jks"` vẫn đọc được keystore PKCS12 do `keytool` mới tạo.
 
-**`:debugtool`** gắn theo **môi trường**, không theo build type: `:app` khai báo `"devImplementation"(projects.debugtool)` + `"qaImplementation"(projects.debugtool)` (configuration của flavor có sẵn từ khi khai báo flavor, gọi trực tiếp được) → có ở `devDebug`, `qaDebug`, `qaRelease`; **không bao giờ** có ở `prodDebug`, `prodRelease`.
+**`:debugtool`** gắn theo **môi trường**, không theo build type: `:app` khai báo `"devImplementation"(projects.debugtool)` + `"qaImplementation"(projects.debugtool)` + `"stgImplementation"(projects.debugtool)` (configuration của flavor có sẵn từ khi khai báo flavor, gọi trực tiếp được) → có ở `devDebug`, `qaDebug`, `qaRelease`, `stgDebug`, `stgRelease`; **không bao giờ** có ở `prodDebug`, `prodRelease`.
 
 ## 4b. Config theo môi trường (`configs/env/`, chỉ `:app`)
 
-Giá trị khác nhau giữa dev / qa / prod (URL, cờ, secret) là **dữ liệu**, không nằm trong code `build-logic`. Plugin `pokepoke.android.application` đọc file TOML và sinh `BuildConfig` cho từng variant; thêm / sửa key **chỉ sửa file**, không sửa plugin.
+Giá trị khác nhau giữa dev / qa / stg / prod (URL, cờ, secret) là **dữ liệu**, không nằm trong code `build-logic`. Plugin `pokepoke.android.application` đọc file TOML và sinh `BuildConfig` cho từng variant; thêm / sửa key **chỉ sửa file**, không sửa plugin.
 
 | File | Git | Nội dung |
 |---|---|---|
@@ -311,7 +314,7 @@ Giá trị khác nhau giữa dev / qa / prod (URL, cờ, secret) là **dữ li�
 [common]                 # mọi flavor; flavor ghi đè key trùng tên
 BASE_URL = "https://pokeapi.co/api/v2/"
 
-# Deeplink theo môi trường (deeplinks.md §1). Tạm thời: dev / qa gắn tên môi trường vào scheme và host
+# Deeplink theo môi trường (deeplinks.md §1). Tạm thời: dev / qa / stg gắn tên môi trường vào scheme và host
 # để cài song song không tranh link với nhau; prod giữ giá trị gốc.
 [dev]
 DEEPLINK_SCHEME = "pokepoke-dev"
@@ -320,6 +323,10 @@ DEEPLINK_HOST = "dev.pokepoke.com"
 [qa]
 DEEPLINK_SCHEME = "pokepoke-qa"
 DEEPLINK_HOST = "qa.pokepoke.com"
+
+[stg]
+DEEPLINK_SCHEME = "pokepoke-stg"
+DEEPLINK_HOST = "stg.pokepoke.com"
 
 [prod]
 DEEPLINK_SCHEME = "pokepoke"
@@ -334,12 +341,14 @@ DEEPLINK_HOST = "pokepoke.com"
 
 [qa]
 
+[stg]
+
 [prod]
 ```
 
 Luật (vi phạm → build fail với message chỉ rõ file, section, key):
-- Section chỉ gồm `[common]`, `[dev]`, `[qa]`, `[prod]`; đủ cả 4 (được rỗng). Không bảng con, không mảng.
-- Giá trị flavor = `[common]` + phần ghi đè của flavor. Sau khi gộp, **ba flavor phải có cùng bộ key** (tránh dev có key mà prod thiếu → crash lúc chạy).
+- Section chỉ gồm `[common]`, `[dev]`, `[qa]`, `[stg]`, `[prod]`; đủ cả 5 (được rỗng). ⚠️ Thêm flavor = thêm section vào `secrets.toml` ở máy và GitHub Secret `ENV_SECRETS_TOML` **nếu chúng tồn tại** (file / secret có mà thiếu section → build fail; chưa có thì không sao). Không bảng con, không mảng.
+- Giá trị flavor = `[common]` + phần ghi đè của flavor. Sau khi gộp, **mọi flavor phải có cùng bộ key** (tránh dev có key mà prod thiếu → crash lúc chạy).
 - Tên key `UPPER_SNAKE_CASE` (định danh Java hợp lệ), vì thành tên field `BuildConfig`.
 - **Một key không được nằm ở cả `config.toml` lẫn secret.**
 - Kiểu `config.toml` lấy từ TOML: chuỗi → `String`, số nguyên → `long` (`BuildConfig` field `long`), `true` / `false` → `boolean`; kiểu khác (số thực, ngày, mảng, bảng) → fail. **Secret luôn là `String`**.
@@ -377,7 +386,7 @@ Thêm key mới: thêm vào `config.toml` (hoặc `secrets.example.toml` + `secr
 
 Ngoại lệ: `testFixtures(project(X))` được tính như phụ thuộc vào X (áp luật bình thường).
 
-**Task `verifyReleaseHasNoDebugTool`** (chỉ `:app`, hook vào `check` và assemble / bundle của mọi variant `prod`): duyệt `prodDebugRuntimeClasspath` và `prodReleaseRuntimeClasspath` `.incoming.resolutionResult.allComponents` (flavor `prod` không bao giờ có debugtool; dev / qa cố ý có, mục 4a), fail nếu có `ProjectComponentIdentifier` với `projectPath` = `[app].debugTool` của `structure.toml` (hiện `:debugtool`).
+**Task `verifyReleaseHasNoDebugTool`** (chỉ `:app`, hook vào `check` và assemble / bundle của mọi variant `prod`): duyệt `prodDebugRuntimeClasspath` và `prodReleaseRuntimeClasspath` `.incoming.resolutionResult.allComponents` (flavor `prod` không bao giờ có debugtool; dev / qa / stg cố ý có, mục 4a), fail nếu có `ProjectComponentIdentifier` với `projectPath` = `[app].debugTool` của `structure.toml` (hiện `:debugtool`).
 
 ## 6. Kover
 
@@ -487,11 +496,12 @@ Mục tiêu: build `qaRelease` / `prodRelease` rồi tự đẩy APK cho tester 
 
 ### 12.1. App trên Firebase
 
-Hai Firebase project, mỗi môi trường một project. Prod tách khỏi qa: tester, quyền và (sau này) Crashlytics / Analytics không lẫn nhau. `dev` không phát hành.
+Hai Firebase project. Prod tách khỏi qa: tester, quyền và (sau này) Crashlytics / Analytics không lẫn nhau. `stg` (T15i) là **app thứ hai trong project của qa** (cùng khóa debug, cùng service account, nhóm tester riêng `stg`). `dev` không phát hành.
 
 | Firebase project | Android app (package) | Variant phát hành | Khóa ký | SHA-1 | SHA-256 |
 |---|---|---|---|---|---|
 | `pokepoke2026` | `com.khangtm.pokepoke.qa` | `qaRelease` | debug (`configs/signing/debug.keystore`, commit) | `AE:10:40:82:5F:C5:AA:68:23:95:A7:F4:B6:3F:28:BC:4D:0B:A8:C1` | `B7:A5:BA:D4:10:37:66:F2:7F:FF:9C:4F:BB:07:D1:E3:7F:B3:DC:8F:84:49:28:CF:57:85:F4:87:DD:18:42:9D` |
+| `pokepoke2026` | `com.khangtm.pokepoke.stg` | `stgRelease` | debug (cùng khóa với qa → cùng SHA) | `AE:10:40:82:5F:C5:AA:68:23:95:A7:F4:B6:3F:28:BC:4D:0B:A8:C1` | `B7:A5:BA:D4:10:37:66:F2:7F:FF:9C:4F:BB:07:D1:E3:7F:B3:DC:8F:84:49:28:CF:57:85:F4:87:DD:18:42:9D` |
 | `pokepoke2026-prod` | `com.khangtm.pokepoke` | `prodRelease` | release (`configs/signing/release.keystore`, alias `pokepoke`, không commit) | `D5:64:D8:DC:F9:C1:F8:4C:F5:9E:EF:E3:C9:8C:07:2A:7C:95:7D:77` | `EC:B5:0F:C4:75:94:47:9C:BD:8F:B1:1B:F9:AA:76:B4:65:A0:AF:81:F8:65:37:F2:4E:61:3E:7C:D4:B9:71:6C` |
 
 - **SHA** lấy bằng lệnh `keytool -list -v -keystore configs/signing/<debug|release>.keystore -alias <alias>`. Mật khẩu nằm trong `.properties`; truyền qua `-storepass:env`, không in ra.
@@ -507,6 +517,7 @@ Mỗi lane fastlane (§12.6) có **một workflow cùng tên**, để bấm trê
 | Workflow (tên trên Actions) | File | Lane | Chạy khi | GitHub Environment |
 |---|---|---|---|---|
 | **Distribute · QA** | `.github/workflows/distribute-qa.yml` | `distribute_qa` | merge **PR bump version** vào `release/**` (gate bên dưới); hoặc *Run workflow*, chọn branch `release/vX.Y.Z` ở *Use workflow from* | `qa` (chỉ branch `release/*`) |
+| **Distribute · STG** (T15i) | `.github/workflows/distribute-stg.yml` | `distribute_stg` | **chỉ** *Run workflow*, chọn branch `release/vX.Y.Z` (không tự chạy, không gate) | `stg` (chỉ branch `release/*`) |
 | **Distribute · Prod** | `.github/workflows/distribute-prod.yml` | `distribute_prod` | push tag `v*`; hoặc *Run workflow*, chọn **tag** ở *Use workflow from* | `prod` (**bắt buộc user duyệt**; chỉ tag `v*`) |
 
 **Trigger:**
@@ -517,6 +528,10 @@ on:
   push:
     branches: ['release/**']
     paths: ['version.properties']   # PR fix không đổi version.properties → workflow không chạy
+  workflow_dispatch:
+
+# distribute-stg.yml
+on:
   workflow_dispatch:
 
 # distribute-prod.yml
@@ -580,22 +595,24 @@ Prod không có gate: tag `v*` do user push chính là lệnh phát, và Environ
 | Môi trường | Firebase App ID | Nhóm tester (alias) |
 |---|---|---|
 | qa | App ID của `com.khangtm.pokepoke.qa` trong `pokepoke2026`: `1:477109968891:android:a2888a4fc232aa4c26355e` | `qa` |
+| stg | App ID của `com.khangtm.pokepoke.stg` trong `pokepoke2026`: `1:477109968891:android:f01249442119387026355e` | `stg` |
 | prod | App ID của `com.khangtm.pokepoke` trong `pokepoke2026-prod`: `1:702504399810:android:b4dada09372e4efd8d1c5b` | `prod` |
 
 Nhóm tester là **alias** của nhóm (Firebase → App Distribution → Testers & Groups → tên nhóm → alias), không phải tên hiển thị.
 
 **Bí mật → GitHub → Settings → Environments.** Mỗi Environment có bộ giá trị riêng nhưng **cùng tên**, nên workflow không phải phân nhánh theo môi trường.
 
-| Secret | `qa` | `prod` | CI ghi ra file (= file có sẵn ở máy user, lane đọc) |
-|---|---|---|---|
-| `FIREBASE_SERVICE_ACCOUNT` | JSON key của service account `github-cd` thuộc `pokepoke2026` | JSON key của service account `github-cd` thuộc `pokepoke2026-prod` | qa: `configs/credentials/github-cd.json`; prod: `configs/credentials/prod-github-cd.json` |
-| `RELEASE_KEYSTORE_BASE64` | — | `base64 -i configs/signing/release.keystore` | `configs/signing/release.keystore` (`base64 -d`) |
-| `RELEASE_PROPERTIES` | — | nội dung `configs/signing/release.properties` | `configs/signing/release.properties` |
-| `ENV_SECRETS_TOML` (secret của repo, đã có, §4b) | dùng chung | dùng chung | `configs/env/secrets.toml` |
+| Secret | `qa` | `stg` | `prod` | CI ghi ra file (= file có sẵn ở máy user, lane đọc) |
+|---|---|---|---|---|
+| `FIREBASE_SERVICE_ACCOUNT` | JSON key của service account `github-cd` thuộc `pokepoke2026` | **cùng JSON với `qa`** (cùng project) | JSON key của service account `github-cd` thuộc `pokepoke2026-prod` | qa, stg: `configs/credentials/github-cd.json`; prod: `configs/credentials/prod-github-cd.json` |
+| `RELEASE_KEYSTORE_BASE64` | — | — | `base64 -i configs/signing/release.keystore` | `configs/signing/release.keystore` (`base64 -d`) |
+| `RELEASE_PROPERTIES` | — | — | nội dung `configs/signing/release.properties` | `configs/signing/release.properties` |
+| `ENV_SECRETS_TOML` (secret của repo, đã có, §4b) | dùng chung | dùng chung | dùng chung | `configs/env/secrets.toml` |
 
 Mọi đường dẫn trên đều đã nằm trong `.gitignore` (`/configs/credentials/`, `/configs/signing/release.*`, `/configs/env/secrets.toml`). Ở máy user, các file này có sẵn; trên CI, chúng được ghi từ secret trước khi gọi lane và xoá ở bước cuối (§12.2).
 
 - **Environment `prod`:** bật *Required reviewers* (user) và *Deployment branches and tags* chỉ cho tag `v*`.
+- **Environment `stg`** (T15i): giống `qa` — chỉ cho branch `release/*`, không cần duyệt.
 - **Environment `qa`:** chỉ cho branch `release/*` (*Selected branches and tags* → luật Branch `release/*`). Bản qa luôn build từ branch release, không build từ `main`; chạy tay từ `main` sẽ bị Environment từ chối.
 - **Service account riêng `github-cd`, chỉ có role Firebase App Distribution Admin** (Google Cloud Console → IAM & Admin → Service accounts), mỗi project một cái. Tạo key JSON, dán vào secret, và giữ một bản ở `configs/credentials/` (tên file theo bảng trên) để chạy lane ở máy (§12.6).
 - **Không dùng `firebase-adminsdk-…`:** service account này có quyền quản trị toàn bộ Firebase (Auth, Firestore, Storage, cấu hình...). Lộ key thì mất cả project. CD chỉ cần quyền phát bản.
@@ -613,7 +630,12 @@ Mọi đường dẫn trên đều đã nằm trong `.gitignore` (`/configs/cred
    - ✅ Tạo `qa` và `prod`, thêm secret theo bảng 12.3.
    - `prod`: bật Required reviewers và giới hạn tag `v*`.
 6. ✅ **Đặt 2 file key JSON ở máy:** `configs/credentials/github-cd.json` (qa) và `configs/credentials/prod-github-cd.json` (prod), dùng cho lane fastlane (§12.6).
-7. **Chạy thử:** tạo `release/v1.0.0` từ `main` (§12.5; `version.properties` phải là 1.0.0), rồi Actions → *Distribute · QA* → *Run workflow* → branch `release/vX.Y.Z` (branch cắt sau T15h, §12.2), hoặc ở máy `bundle exec fastlane distribute_qa` (§12.6); hoặc merge một PR bump version vào branch đó. Tester nhận email mời và cài bằng app *Firebase App Tester*.
+7. **Thêm stg (T15i):**
+   - Firebase `pokepoke2026` → *Add app* → Android, package `com.khangtm.pokepoke.stg`, SHA giống qa (bảng 12.1). Ghi **App ID** vào bảng 12.3 / 12.6 (trước khi Sonnet làm T15i).
+   - App Distribution của `pokepoke2026` → *Testers & Groups* → tạo nhóm alias `stg`, thêm email tester.
+   - GitHub → Environments → tạo `stg`: *Deployment branches and tags* chỉ `release/*`; secret `FIREBASE_SERVICE_ACCOUNT` = cùng JSON với Environment `qa` (`configs/credentials/github-cd.json`). Service account `github-cd` của `pokepoke2026` có quyền trên cả project nên không cần key mới.
+   - Thêm section `[stg]` (rỗng được) vào `configs/env/secrets.toml` ở máy (file có mà thiếu section → build fail) — làm **cùng lúc merge T15i**. GitHub Secret `ENV_SECRETS_TOML` **hiện chưa tạo** (run CD ghi `ENV_SECRETS_TOML:` rỗng; chưa có secret nào nên không cần, §4b) → không phải làm gì; khi nào tạo thì phải đủ 5 section.
+8. **Chạy thử:** tạo `release/v1.0.0` từ `main` (§12.5; `version.properties` phải là 1.0.0), rồi Actions → *Distribute · QA* → *Run workflow* → branch `release/vX.Y.Z` (branch cắt sau T15h, §12.2), hoặc ở máy `bundle exec fastlane distribute_qa` (§12.6); hoặc merge một PR bump version vào branch đó. Tester nhận email mời và cài bằng app *Firebase App Tester*.
 
 ### 12.5. Quy trình release (mỗi version một branch `release/vX.Y.Z`)
 
@@ -639,7 +661,7 @@ Luồng của user:
 | **Cắt release** (mới hoặc hotfix) | tạo `release/vX.Y.Z` ở máy, commit sửa version, `git push -u origin release/vX.Y.Z` | user | — |
 | **Fix bug của bản release** | branch `fix/<slug>` từ `release/vX.Y.Z`, PR vào `release/vX.Y.Z` (1 commit, như task) | agent | — |
 | **Bump version** (PR đổi `version.properties`) | branch `bump/vX.Y.Z-<versionCode>` từ `release/vX.Y.Z`, **chỉ** sửa `version.properties` (`versionName` / `versionCode` sửa tay); PR vào `release/vX.Y.Z`. Chỉ PR này kích hoạt build qa (gate §12.2: head `bump/`, chỉ đổi `version.properties`; sửa thêm file khác → gate đỏ). Lệch tên branch thì lane fail | agent hoặc user | qa |
-| **Build tay** | Actions → *Distribute · QA* → *Run workflow*, chọn branch `release/vX.Y.Z`; hoặc ở máy: `bundle exec fastlane distribute_qa` trên `release/vX.Y.Z` (§12.6) | user | qa |
+| **Build tay** (qa / stg) | Actions → *Distribute · QA* (hoặc *Distribute · STG*) → *Run workflow*, chọn branch `release/vX.Y.Z`; stg ở máy: `bundle exec fastlane distribute_stg`; hoặc ở máy: `bundle exec fastlane distribute_qa` trên `release/vX.Y.Z` (§12.6) | user | qa |
 | **Phát prod** | `git tag vX.Y.Z <commit trên release/vX.Y.Z> && git push origin vX.Y.Z`; hoặc ở máy: `git switch --detach vX.Y.Z` rồi `bundle exec fastlane distribute_prod` (tag đã push; **không** qua bước duyệt của Environment `prod`, §12.6) | user | prod |
 | **Đưa fix về `main`** (lúc nào cũng được, nên làm sớm để ít conflict) | branch `merge/release-vX.Y.Z-<ngày>` tạo từ `release/vX.Y.Z` rồi `git merge origin/main` (giải conflict ở đây); PR vào `main` | agent hoặc user | — |
 
@@ -673,20 +695,22 @@ Logic phát hành nằm ở **một chỗ** (`fastlane/Fastfile`) và chạy gi�
 
 **Cấu hình theo môi trường** (hằng số đầu `Fastfile`; không bí mật, lý do ở §12.3):
 
-| | qa | prod |
-|---|---|---|
-| Gradle task | `:app:assembleQaRelease` | `:app:assembleProdRelease` |
-| APK | `app/build/outputs/apk/qa/release/app-qa-release.apk` | `app/build/outputs/apk/prod/release/app-prod-release.apk` |
-| Firebase App ID | `1:477109968891:android:a2888a4fc232aa4c26355e` | `1:702504399810:android:b4dada09372e4efd8d1c5b` |
-| Nhóm tester (alias) | `qa` | `prod` |
-| File service account | `configs/credentials/github-cd.json` | `configs/credentials/prod-github-cd.json` |
-| Khóa ký | debug (`configs/signing/debug.*`, đã commit) | `configs/signing/release.keystore` + `release.properties` |
+| | qa | stg (T15i) | prod |
+|---|---|---|---|
+| Gradle task | `:app:assembleQaRelease` | `:app:assembleStgRelease` | `:app:assembleProdRelease` |
+| APK | `app/build/outputs/apk/qa/release/app-qa-release.apk` | `app/build/outputs/apk/stg/release/app-stg-release.apk` | `app/build/outputs/apk/prod/release/app-prod-release.apk` |
+| Firebase App ID | `1:477109968891:android:a2888a4fc232aa4c26355e` | `1:477109968891:android:f01249442119387026355e` | `1:702504399810:android:b4dada09372e4efd8d1c5b` |
+| Nhóm tester (alias) | `qa` | `stg` | `prod` |
+| File service account | `configs/credentials/github-cd.json` | `configs/credentials/github-cd.json` (cùng project với qa) | `configs/credentials/prod-github-cd.json` |
+| Khóa ký | debug (`configs/signing/debug.*`, đã commit) | debug | `configs/signing/release.keystore` + `release.properties` |
+| Kiểm tra version / ghi chú phát hành | branch `release/v<version>`; ghi chú từ lần đổi `version.properties` trước | **giống qa** | tag; ghi chú từ tag trước |
 
 **Lane** (`platform :android`):
 
 | Lane | Loại | Việc |
 |---|---|---|
 | `distribute_qa` | public | `distribute(env: :qa, dry_run:)` |
+| `distribute_stg` | public | `distribute(env: :stg, dry_run:)` — điều kiện, kiểm tra, ghi chú phát hành giống `distribute_qa` (T15i) |
 | `distribute_prod` | public | `distribute(env: :prod, dry_run:)` |
 | `distribute` | private | gọi lần lượt 5 lane dưới, dừng ở lane đầu tiên fail |
 | `check_version` | private | qa: branch = `release/v<version>`; prod: HEAD có tag `v<version>` và commit nằm trên `origin/release/v<version>` |
@@ -695,7 +719,7 @@ Logic phát hành nằm ở **một chỗ** (`fastlane/Fastfile`) và chạy gi�
 | `build` | private | `gradle(task: ...)` rồi kiểm tra APK tồn tại |
 | `upload` | private | in tóm tắt (vd. `qa · 1.0.0 (1) · a1b2c3d → nhóm qa`), rồi `firebase_app_distribution(app:, groups:, android_artifact_type: "APK", android_artifact_path:, release_notes_file:, service_credentials_file:)` |
 
-- **`dry_run:true`** (cả hai lane public): chạy hết, kể cả build và in tóm tắt, chỉ bỏ qua upload. Dùng để thử ở máy và cho DoD.
+- **`dry_run:true`** (mọi lane public): chạy hết, kể cả build và in tóm tắt, chỉ bỏ qua upload. Dùng để thử ở máy và cho DoD.
 - **Không hỏi xác nhận.** Gõ `distribute_qa` / `distribute_prod` đã là xác nhận; các check đã chặn mọi trường hợp phát sai; lane chạy cả trên CI, nơi không có ai trả lời. Thấy tóm tắt sai thì Ctrl+C.
 - Mọi lỗi dùng `UI.user_error!` với message rõ ràng, vd. "branch main nhưng version.properties là 1.0.0 (cần branch release/v1.0.0)".
 - Lệnh git gọi qua `sh` với **mảng tham số** (không ghép chuỗi shell).

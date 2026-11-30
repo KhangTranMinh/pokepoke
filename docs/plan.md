@@ -46,7 +46,7 @@ dependencies {
 
 | Plugin | Cấu hình |
 |---|---|
-| `pokepoke.android.application` | compileSdk/minSdk/targetSdk, JVM toolchain, buildTypes, flavor `dev` / `qa` / `prod` + signing (build.md §4a), version (mục 3) |
+| `pokepoke.android.application` | compileSdk/minSdk/targetSdk, JVM toolchain, buildTypes, flavor `dev` / `qa` / `stg` / `prod` + signing (build.md §4a), version (mục 3) |
 | `pokepoke.android.library` | SDK, JVM, lint, thư viện unit test chung |
 | `pokepoke.android.compose` | Bật Compose, Compose BOM, tooling preview, Compose UI test (Robolectric), Roborazzi |
 | `pokepoke.android.feature.api` | library + `testFixtures` (chứa fake của các interface public) + `core:common-kotlin`, `core:navigation` |
@@ -84,7 +84,7 @@ Check trong convention plugin, **build fail** nếu (chi tiết: build.md §5):
 - `:business:domain` hoặc `:business:data` phụ thuộc vào `:ui:*` hoặc `:feature:*`.
 - `:debugtool` phụ thuộc vào `:business:domain`, `:business:data` hoặc `:feature:*`.
 - `:ui:translation` phụ thuộc vào bất kỳ module nào.
-- Runtime classpath của variant `prod` (`prodDebug`, `prodRelease`) chứa `:debugtool` (`:app` chỉ khai báo `devImplementation` + `qaImplementation`).
+- Runtime classpath của variant `prod` (`prodDebug`, `prodRelease`) chứa `:debugtool` (`:app` chỉ khai báo `devImplementation` + `qaImplementation` + `stgImplementation`).
 
 ## 3. Versioning: `version.properties`
 
@@ -407,12 +407,12 @@ Công cụ cho dev / QA, **chỉ có trong debug build**, độc lập với fea
 
 ### 8.2. Độc lập & chỉ debug
 
-- `:app` khai báo `devImplementation(projects.debugtool)` + `qaImplementation(projects.debugtool)` — có ở mọi variant dev / qa (kể cả `qaRelease`: QA cần network log / DB); flavor **`prod`** (`prodDebug`, `prodRelease`) không chứa một dòng code nào của debugtool. Check ở mục 2.3 bảo đảm điều này (build.md §4a).
+- `:app` khai báo `devImplementation(projects.debugtool)` + `qaImplementation(projects.debugtool)` + `stgImplementation(projects.debugtool)` — có ở mọi variant dev / qa / stg (kể cả `qaRelease`, `stgRelease`: QA cần network log / DB); flavor **`prod`** (`prodDebug`, `prodRelease`) không chứa một dòng code nào của debugtool. Check ở mục 2.3 bảo đảm điều này (build.md §4a).
 - **Không module nào khác phụ thuộc `:debugtool`**; feature không biết nó tồn tại. Debugtool chỉ phụ thuộc `core:*` (`common-kotlin`, `network`, `storage:api`, `securestorage:api`, `deeplink`) và `ui:designsystem`, `ui:common`.
 - Kết nối hoàn toàn qua Hilt multibinding / contract generic của core: Hilt tự gom module của debugtool khi build debug, release thì hook `Set<Interceptor>` rỗng ở flavor `prod` (khai báo `@Multibinds` trong `core:network`).
 - **Một module duy nhất, không tách `api`/`impl`**: không ai gọi vào debugtool nên không có contract để public.
 - **Điểm vào: nút con bọ 🐞 overlay trên mọi activity**
-  - Debugtool tự đăng ký `ActivityLifecycleCallbacks` qua `androidx.startup` `Initializer` khai báo trong manifest của debugtool (chỉ được merge ở dev / qa) → `:app` không phải gọi gì.
+  - Debugtool tự đăng ký `ActivityLifecycleCallbacks` qua `androidx.startup` `Initializer` khai báo trong manifest của debugtool (chỉ được merge ở dev / qa / stg) → `:app` không phải gọi gì.
   - Mỗi activity được tạo → gắn một `ComposeView` chứa nút con bọ nổi vào `android.R.id.content` của activity đó. Không cần quyền `SYSTEM_ALERT_WINDOW`.
   - Nút kéo thả được, tự bám mép màn hình, nhớ vị trí; nhấn giữ để ẩn tạm.
   - Bấm nút → mở `DebugToolActivity` riêng (không gắn nút vào chính activity này). Không chen vào navigation của app.
