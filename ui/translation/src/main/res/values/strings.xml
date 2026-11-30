@@ -63,6 +63,22 @@
     <string name="favourite_removed">Removed %1$s</string>
     <string name="favourite_remove_error">Couldn\'t remove from favourites.</string>
 
+    <!-- profile_ -->
+    <string name="profile_title">Me</string>
+    <string name="profile_login_title">You\'re not signed in</string>
+    <string name="profile_login_action">Sign in</string>
+    <string name="profile_logged_in_at">Signed in %1$s</string>
+    <string name="profile_language">Language</string>
+    <string name="profile_language_system">System default</string>
+    <string name="profile_language_en">English</string>
+    <string name="profile_language_vi">Tiếng Việt</string>
+    <string name="profile_language_error">Couldn\'t change language.</string>
+    <string name="profile_version">Version</string>
+    <string name="profile_logout">Sign out</string>
+    <string name="profile_logout_confirm_title">Sign out?</string>
+    <string name="profile_logout_confirm_message">Your favourites will be removed from this device.</string>
+    <string name="profile_logout_error">Signed out, but some data couldn\'t be cleared.</string>
+
     <!-- details_ -->
     <string name="details_add_favourite">Add to favourites</string>
     <string name="details_remove_favourite">Remove from favourites</string>
