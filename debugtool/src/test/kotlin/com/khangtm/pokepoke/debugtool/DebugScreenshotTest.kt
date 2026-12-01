@@ -79,11 +79,6 @@ class DebugScreenshot2Test : DebugScreenshotBase() {
     }
 
     @Test
-    fun networkLogDetailMissing() = capture("debug_network_detail_missing") {
-        NetworkLogDetailScreen(null, onCopy = {}, onBack = {})
-    }
-
-    @Test
     fun databaseList() = capture("debug_database_list") {
         NameListScreen("Database", DebugLoad.Loaded(listOf("pokemon.db", "favourite.db")), onOpen = {}, onBack = {})
     }
@@ -127,5 +122,13 @@ class DebugScreenshot5Test : DebugScreenshotBase() {
     @Test
     fun deeplinkTesterDenied() = capture("debug_deeplink_denied") {
         DeeplinkScreen(DebugSamples.deeplinkDenied, onAction = {}, onOpen = {}, onSendNotification = {}, onBack = {})
+    }
+}
+
+/** Alone in its class: as the 2nd test of a JVM its first capture came out blank (T23). */
+class DebugScreenshot6Test : DebugScreenshotBase() {
+    @Test
+    fun networkLogDetailMissing() = capture("debug_network_detail_missing") {
+        NetworkLogDetailScreen(null, onCopy = {}, onBack = {})
     }
 }
