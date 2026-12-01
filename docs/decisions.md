@@ -4,6 +4,7 @@ Ghi lại mọi quyết định phát sinh khi implement mà tài liệu chưa m
 
 | Ngày | Task | Quyết định | Lý do |
 |---|---|---|---|
+| 2026-12-01 | CI (theo yêu cầu) | Job `build` trong `ci.yml` tạm chạy trên `ubuntu-latest` thay vì `macos-latest` trong lúc `CI_SKIP` = `"true"`; bật lại CI phải đổi về `macos-latest` (comment trong `ci.yml`, build.md §10) | Runner macOS miễn phí xếp hàng nhiều phút (PR #43 bị kẹt `QUEUED`) trong khi job chỉ `echo`; ảnh Roborazzi ghi trên macOS nên CI thật vẫn phải dùng macOS |
 | 2026-12-01 | T23 | `debug_network_detail_missing_light.png` (T21) là ảnh trắng: test `networkLogDetailMissing` là test thứ 2 trong JVM nên lần chụp đầu ra trắng (cùng lỗi "ảnh về sau ra trắng" ở dòng T21), `verifyRoborazziDebug` so với ảnh đúng thì lỗi. Tách test đó ra `DebugScreenshot6Test` (một mình một class, `forkEvery = 1` nên là test đầu của JVM) và ghi lại đúng ảnh này (28 ảnh còn lại không đổi) | Fix T21; ghi lại vì baseline sai, không phải để cho xanh |
 | 2026-12-01 | T23 | Kover không có báo cáo gộp ở root: `./gradlew koverHtmlReport` tạo HTML theo từng module ở `<module>/build/reports/kover/html/index.html` (không commit, nằm trong `build/`); README ghi đúng như vậy | Cấu hình hiện tại của plugin Kover; không đổi để khỏi lệch build.md §6 |
 | 2026-12-01 | T23 | README ở root viết tiếng Việt, ngắn, dẫn link tới docs thay vì lặp lại; không ghi token / secret / nội dung file signing | Theo DoD T23 và CLAUDE.md |
