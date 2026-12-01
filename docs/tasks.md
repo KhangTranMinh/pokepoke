@@ -225,7 +225,7 @@
 
 ## Giai đoạn 6 — Sau phát hành
 
-- [ ] **T24 — Bỏ `applicationIdSuffix = ".debug"`.** Bản debug và release của cùng flavor dùng chung package: môi trường đã tách bằng flavor (`.dev` / `.qa` / `.stg` / prod), hậu tố `.debug` chỉ làm mỗi dịch vụ đăng ký theo package (Firebase, Google Sign-In, App Links) phải khai báo gấp đôi. Không có nhu cầu cài song song debug và release của cùng flavor.
+- [x] **T24 — Bỏ `applicationIdSuffix = ".debug"`.** Bản debug và release của cùng flavor dùng chung package: môi trường đã tách bằng flavor (`.dev` / `.qa` / `.stg` / prod), hậu tố `.debug` chỉ làm mỗi dịch vụ đăng ký theo package (Firebase, Google Sign-In, App Links) phải khai báo gấp đôi. Không có nhu cầu cài song song debug và release của cùng flavor.
   - `pokepoke.android.application`: bỏ `applicationIdSuffix = ".debug"` của build type `debug`, **giữ** `versionNameSuffix = "-debug"` (vẫn phân biệt được bản debug ở màn Me / Settings của máy).
   - Package sau khi đổi: `devDebug` → `com.khangtm.pokepoke.dev`; `qaDebug` / `qaRelease` → `com.khangtm.pokepoke.qa`; `stgDebug` / `stgRelease` → `com.khangtm.pokepoke.stg`; `prodDebug` / `prodRelease` → `com.khangtm.pokepoke`.
   - Hệ quả (ghi vào build.md §4a): qa / stg debug và release cùng khóa ký → cài đè lên nhau được, giữ dữ liệu; `prodDebug` (khóa debug) và `prodRelease` (khóa release) khác chữ ký → muốn chạy `prodDebug` trên máy đang có `prodRelease` thì phải gỡ app trước.

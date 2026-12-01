@@ -78,7 +78,6 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             buildTypes {
                 debug {
                     signingConfig = sharedDebug
-                    applicationIdSuffix = ".debug"
                     versionNameSuffix = "-debug"
                 }
                 release {

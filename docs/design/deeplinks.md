@@ -76,8 +76,8 @@ URI mẫu (giá trị prod; debugtool thay scheme / host bằng `DeepLinkConfig`
 
 ```sh
 # devDebug
-adb shell am start -a android.intent.action.VIEW -d "pokepoke-dev://pokemon/25" com.khangtm.pokepoke.dev.debug
-adb shell am start -a android.intent.action.VIEW -d "https://dev.pokepoke.com/pokemon/25" com.khangtm.pokepoke.dev.debug
+adb shell am start -a android.intent.action.VIEW -d "pokepoke-dev://pokemon/25" com.khangtm.pokepoke.dev
+adb shell am start -a android.intent.action.VIEW -d "https://dev.pokepoke.com/pokemon/25" com.khangtm.pokepoke.dev
 # qaRelease: pokepoke-qa:// / https://qa.pokepoke.com, package com.khangtm.pokepoke.qa
 ```
 
