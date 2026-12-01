@@ -220,5 +220,5 @@
   DoD: `./gradlew :debugtool:check`, `./gradlew :app:assembleRelease` xanh và `verifyReleaseHasNoDebugTool` xanh; APK `prodRelease` không chứa class `com.khangtm.pokepoke.debugtool`, APK `qaRelease` có (kiểm tra bằng `apkanalyzer dex packages` hoặc unzip + tìm).
 - [x] **T22 — Test end-to-end trong `:app`.** Robolectric + Hilt (`HiltTestApplication`, `@TestInstallIn` thay `@BaseUrl` bằng MockWebServer với JSON mẫu, fake storage nếu cần). Kịch bản: lần đầu mở → onboarding → Home có list; bấm item khi chưa login → Login → Details; deeplink `pokepoke://pokemon/25` cold start chưa xem onboarding (đúng chuỗi ở deeplinks.md §3); deeplink `pokepoke://favourite` khi chưa login → tab Favourite với nút đăng nhập; logout xóa favourite; đổi ngôn ngữ giữ back stack.
   DoD: `./gradlew :app:testDevDebugUnitTest`.
-- [ ] **T23 — Tổng kiểm tra.**
+- [x] **T23 — Tổng kiểm tra.**
   DoD: `./gradlew clean assembleDebug assembleRelease check verifyRoborazziDebug koverVerify` xanh; `koverHtmlReport` tạo được; README ngắn ở root (mô tả, cách build, lệnh test, cấu trúc module, link docs).
