@@ -43,7 +43,7 @@ feature/<x>/impl/src/main/kotlin/com/khangtm/pokepoke/feature/<x>/impl/
 - `NavDisplay`:
   - `backStack = navigator.backStack`, `onBack = { if (!navigator.goBack()) finish() }`.
   - `entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator())`.
-  - `sceneStrategy = rememberListDetailSceneStrategy()`.
+  - `sceneStrategies = listOf(rememberListDetailSceneStrategy())` (Navigation 3 1.2.2: overload `sceneStrategy` số ít đã `DeprecationLevel.HIDDEN`, decisions.md T14).
   - `entryProvider = entryProvider { installers.forEach { it.install(this) } }`.
 - Manifest: `MainActivity` `launchMode="singleTask"`, `configChanges="orientation|screenSize|screenLayout|smallestScreenSize"`, theme `Theme.PokePoke.Starting`, intent-filter theo deeplinks.md; `android:enableOnBackInvokedCallback="true"`; service `androidx.appcompat.app.AppLocalesMetadataHolderService` (`enabled=false`, `exported=false`, meta-data `autoStoreLocales=true`).
 - Locale: `res/resources.properties` chứa `unqualifiedResLocale=en`; `androidResources.generateLocaleConfig = true`.
@@ -54,7 +54,12 @@ feature/<x>/impl/src/main/kotlin/com/khangtm/pokepoke/feature/<x>/impl/
 
 ```kotlin
 @Composable
-fun MainShell(navigator: Navigator, destinations: Set<TopLevelDestination>, content: @Composable () -> Unit)
+fun MainShell(
+    navigator: Navigator,
+    destinations: Set<TopLevelDestination>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+)
 ```
 
 - `NavigationSuiteScaffold`: item từ `destinations.sortedBy { it.order }`; label `stringResource(label)`; icon `selectedIcon` khi chọn.

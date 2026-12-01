@@ -126,7 +126,7 @@ Hai module Android library **không tách `api`/`impl`**: phần public là inte
 ```kotlin
 package com.khangtm.pokepoke.core.network
 
-/** Base URL do :app cung cấp: @Provides @BaseUrl fun baseUrl(): String = "https://pokeapi.co/api/v2/" */
+/** Base URL do :app cung cấp theo flavor: @Provides @BaseUrl fun provideBaseUrl(): String = BuildConfig.BASE_URL (từ configs/env/config.toml, build.md §4b) */
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class BaseUrl
 
 /** Interceptor bổ sung (vd. debugtool). Module khai báo @Multibinds Set<Interceptor> với qualifier này. */

@@ -1,6 +1,6 @@
 # Poke Poke — Kế hoạch setup multi-module
 
-> Trạng thái: **đã chốt**, đang implement theo [tasks.md](tasks.md) (tiến độ xem dấu `[x]`; lệch so với kế hoạch ghi ở [decisions.md](decisions.md)). Xem yêu cầu gốc tại [requirements.md](requirements.md).
+> Trạng thái: **đã implement xong** T01–T23 theo [tasks.md](tasks.md) (2026-12-01); lệch so với kế hoạch ghi ở [decisions.md](decisions.md). Xem yêu cầu gốc tại [requirements.md](requirements.md).
 >
 > Chi tiết để implement: [design/contracts.md](design/contracts.md), [design/layers.md](design/layers.md), [design/screens.md](design/screens.md), [design/designsystem.md](design/designsystem.md), [design/deeplinks.md](design/deeplinks.md), [design/build.md](design/build.md); danh sách việc: [tasks.md](tasks.md).
 
@@ -89,17 +89,17 @@ Check trong convention plugin, **build fail** nếu (chi tiết: build.md §5):
 ## 3. Versioning: `version.properties`
 
 ```properties
-# version.properties (ở root, commit vào git) — ví dụ; giá trị hiện tại 1.0.0 / 1
+# version.properties (ở root, commit vào git) — ví dụ
 versionMajor=1
 versionMinor=2
 versionPatch=0
-versionCode=12
+versionCode=200
 ```
 
 - Tách riêng, **không** gộp vào `gradle.properties`: sửa version không đụng cấu hình Gradle, diff gọn.
 - `versionName = "$versionMajor.$versionMinor.$versionPatch"`.
 - Convention plugin `pokepoke.android.application` đọc qua `providers.fileContents(...)`: Gradle theo dõi file, configuration cache tự invalidate khi version đổi.
-- Hiện tại tăng version bằng cách **sửa tay** file này. CI chưa có; khi có CI sẽ bàn thêm cách tăng (chỉ cần bổ sung override, không phải đổi cấu trúc).
+- Tăng version: sửa tay file này **chỉ trên branch `release/vX.Y.Z`**, qua PR từ branch `bump/vX.Y.Z-<versionCode>` (chỉ đổi `version.properties`); merge PR bump tự chạy *Distribute · QA*. `main` không tự đổi version, chỉ nhận lại khi merge release về (build.md §12.5).
 
 ## 4. Cấu trúc module
 
@@ -479,8 +479,8 @@ Chuỗi giao diện nằm ở `:ui:translation` (mục 9a); việc đổi ngôn 
 
 - [x] DI: **Hilt**.
 - [x] Java: **21** (toolchain + target).
-- [x] Version: `version.properties`, sửa tay; cách tăng trên CI để sau.
-- [x] Flavor `dev` / `qa` / `prod` (chỉ `:app`, tắt `devRelease`); chỉ `prodRelease` ký bằng release keystore, còn lại dùng debug keystore dùng chung (commit); tên app override theo flavor (build.md §4a).
+- [x] Version: `version.properties`, sửa tay qua PR `bump/` vào `release/*` (build.md §12.5).
+- [x] Flavor `dev` / `qa` / `stg` / `prod` (chỉ `:app`, tắt `devRelease`); chỉ `prodRelease` ký bằng release keystore, còn lại dùng debug keystore dùng chung (commit); tên app override theo flavor (build.md §4a).
 - [x] Tên module: `core:storage` / `core:securestorage`.
 - [x] Không có `core:locale`; ngôn ngữ do AppCompat lưu.
 - [x] ~~`data:pokemon` là kho dữ liệu, không gọi network; feature tự fetch rồi save~~ → thay bằng: core business gom một chỗ — `:business:domain` (Kotlin thuần: model, repository interface, use case) / `:business:data` (API, DTO, Room, internal) cho Pokémon + Favourite; feature chỉ phụ thuộc `:business:domain` (2026-11-26).
