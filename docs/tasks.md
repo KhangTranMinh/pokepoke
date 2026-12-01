@@ -216,7 +216,7 @@
 
 ## Giai đoạn 5 — Debug & hoàn thiện
 
-- [ ] **T21 — `:debugtool`.** Đọc screens.md §8, plan.md §8. Thêm `implementation(projects.core.deeplink)` (Deeplink tester dùng `DeepLinkIntentFactory`). Test: interceptor ghi log (MockWebServer), ring buffer 500, che header nhạy cảm, đọc schema / rows / chặn câu lệnh không phải SELECT/PRAGMA (Robolectric với DB tạm), UI + screenshot các màn chính.
+- [x] **T21 — `:debugtool`.** Đọc screens.md §8, plan.md §8. Thêm `implementation(projects.core.deeplink)` (Deeplink tester dùng `DeepLinkIntentFactory`). Test: interceptor ghi log (MockWebServer), ring buffer 500, che header nhạy cảm, đọc schema / rows / chặn câu lệnh không phải SELECT/PRAGMA (Robolectric với DB tạm), UI + screenshot các màn chính.
   DoD: `./gradlew :debugtool:check`, `./gradlew :app:assembleRelease` xanh và `verifyReleaseHasNoDebugTool` xanh; APK `prodRelease` không chứa class `com.khangtm.pokepoke.debugtool`, APK `qaRelease` có (kiểm tra bằng `apkanalyzer dex packages` hoặc unzip + tìm).
 - [ ] **T22 — Test end-to-end trong `:app`.** Robolectric + Hilt (`HiltTestApplication`, `@TestInstallIn` thay `@BaseUrl` bằng MockWebServer với JSON mẫu, fake storage nếu cần). Kịch bản: lần đầu mở → onboarding → Home có list; bấm item khi chưa login → Login → Details; deeplink `pokepoke://pokemon/25` cold start chưa xem onboarding (đúng chuỗi ở deeplinks.md §3); deeplink `pokepoke://favourite` khi chưa login → tab Favourite với nút đăng nhập; logout xóa favourite; đổi ngôn ngữ giữ back stack.
   DoD: `./gradlew :app:testDevDebugUnitTest`.

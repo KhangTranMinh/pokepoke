@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <activity
+            android:name=".app.DebugToolActivity"
+            android:exported="false"
+            android:label="@string/debugtool_title"
+            android:theme="@style/Theme.DebugTool" />
+
+        <!-- Registers the bug button on every activity (plan.md §8.2); merged only into dev / qa / stg builds. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="com.khangtm.pokepoke.debugtool.overlay.DebugToolInitializer"
+                android:value="androidx.startup" />
+        </provider>
+    </application>
+</manifest>
