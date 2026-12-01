@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debugtool_title">Debug tool</string>
+    <string name="debugtool_fab_description">Open debug tool</string>
+    <string name="debugtool_back">Back</string>
+    <string name="debugtool_clear">Clear</string>
+    <string name="debugtool_copy">Copy</string>
+    <string name="debugtool_loading">Loading…</string>
+    <string name="debugtool_empty">Nothing here yet</string>
+    <string name="debugtool_app_version">App version %1$s (%2$d)</string>
+
+    <string name="debugtool_home_network">Network log</string>
+    <string name="debugtool_home_database">Database</string>
+    <string name="debugtool_home_storage">Storage</string>
+    <string name="debugtool_home_secure_storage">Secure storage</string>
+    <string name="debugtool_home_deeplink">Deeplink tester</string>
+
+    <string name="debugtool_network_filter">Filter by URL</string>
+    <string name="debugtool_network_request">Request</string>
+    <string name="debugtool_network_response">Response</string>
+    <string name="debugtool_network_headers">Headers</string>
+    <string name="debugtool_network_body">Body</string>
+    <string name="debugtool_network_no_body">No body</string>
+    <string name="debugtool_network_not_found">This call is no longer in the log</string>
+    <string name="debugtool_network_failed">Failed</string>
+    <string name="debugtool_network_duration">%1$d ms</string>
+
+    <string name="debugtool_db_search">Search every column</string>
+    <string name="debugtool_db_sql">SELECT or PRAGMA statement</string>
+    <string name="debugtool_db_run">Run</string>
+    <string name="debugtool_db_rows">%1$d rows</string>
+    <string name="debugtool_db_previous">Previous</string>
+    <string name="debugtool_db_next">Next</string>
+    <string name="debugtool_db_page">Page %1$d</string>
+    <string name="debugtool_db_null">NULL</string>
+
+    <string name="debugtool_storage_type">%1$s</string>
+    <string name="debugtool_secure_masked">••••••</string>
+
+    <string name="debugtool_deeplink_uri">URI</string>
+    <string name="debugtool_deeplink_samples">Samples</string>
+    <string name="debugtool_deeplink_open">Open</string>
+    <string name="debugtool_deeplink_notify">Send notification</string>
+    <string name="debugtool_deeplink_notification_denied">Notification permission is needed to send a notification</string>
+    <string name="debugtool_notification_channel">Debug tool</string>
+    <string name="debugtool_notification_title">Debug deeplink</string>
+</resources>
