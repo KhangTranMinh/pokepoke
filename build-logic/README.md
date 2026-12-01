@@ -8,7 +8,7 @@ config theo môi trường do plugin cấu hình. File này tự đọc hiểu �
 
 | Plugin id | Áp dụng / cấu hình |
 |---|---|
-| `pokepoke.android.application` | `com.android.application`; SDK + JVM toolchain từ catalog; `versionName` / `versionCode` từ `version.properties`; build type `debug` (`.debug`, `-debug`) và `release` (R8 bật); flavor `dev` / `qa` / `stg` / `prod`; signing; `BuildConfig` + manifest placeholder từ `configs/env/`; task `verifyModuleDependencies`, `verifyReleaseHasNoDebugTool` |
+| `pokepoke.android.application` | `com.android.application`; SDK + JVM toolchain từ catalog; `versionName` / `versionCode` từ `version.properties`; build type `debug` (`-debug`) và `release` (R8 bật); flavor `dev` / `qa` / `stg` / `prod`; signing; `BuildConfig` + manifest placeholder từ `configs/env/`; task `verifyModuleDependencies`, `verifyReleaseHasNoDebugTool` |
 | `pokepoke.android.library` | `com.android.library`; SDK + JVM; test dependency chung (junit, mockk, turbine, coroutines-test, robolectric, androidx-test-junit + module trong `[library].testImplementation`); áp `pokepoke.kover`; task `verifyModuleDependencies` |
 | `pokepoke.android.compose` | Compose compiler plugin + `buildFeatures.compose`; Compose BOM, ui, foundation, material3, icons, tooling; Roborazzi (ảnh vào `src/test/screenshots`) |
 | `pokepoke.android.feature.api` | `pokepoke.android.library` + test fixtures; `api` các module trong `[feature.api]` + coroutines-core |
@@ -290,7 +290,7 @@ Các dòng bắt buộc:
 ## 4. Quy ước cố định
 
 - Flavor dimension duy nhất `env`: `dev` (applicationId `.dev`, versionName `-dev`), `qa` (`.qa`, `-qa`), `stg` (`.stg`, `-stg`), `prod` (không hậu tố).
-  Build type `debug` thêm `.debug` / `-debug`. Variant có: `devDebug`, `qaDebug`, `qaRelease`, `stgDebug`, `stgRelease`, `prodDebug`, `prodRelease`;
+  Build type `debug` chỉ thêm `versionName` `-debug` (không đổi applicationId). Variant có: `devDebug`, `qaDebug`, `qaRelease`, `stgDebug`, `stgRelease`, `prodDebug`, `prodRelease`;
   **`devRelease` bị tắt** (không có task).
 - Mọi variant ký bằng khóa `debug.*`, **trừ `prodRelease` ký bằng `release.*`**. Vì vậy `qaRelease` cài đè lên `qaDebug` được, `prodRelease` thì không.
 - `BuildConfig` bật sẵn; giá trị theo môi trường chỉ đọc từ `configs/env/`, không có trong plugin. Module khác `:app` không có `BuildConfig` theo flavor:
