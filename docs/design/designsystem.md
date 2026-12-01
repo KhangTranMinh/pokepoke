@@ -60,7 +60,7 @@ XML theme (đặt trong `:app`, xem screens.md §1): `Theme.PokePoke` (parent `T
 
 ### 1.5. Icon (`PokeIcons.kt`)
 
-Dùng `material-icons-core` (`Icons.Filled` / `Icons.Outlined`): Home, Favorite, FavoriteBorder, Person, Search, Clear, Close, ArrowBack, Refresh, Delete, Lock, Info, Settings, Check, Warning, KeyboardArrowRight.
+Dùng `material-icons-core` (`Icons.Filled` / `Icons.Outlined` / `Icons.AutoMirrored.Filled`): Home, Favorite, FavoriteBorder, Person, Search, Clear, Close, ArrowBack, ArrowForward, Delete, Lock, Info. Chỉ khai báo icon đang dùng; cần icon mới thì thêm vào `PokeIcons` (không dùng `Icons.*` trực tiếp ở feature).
 Icon không có trong core → **vector drawable** copy từ Material Symbols (Apache 2.0) trong `res/drawable` của designsystem: `ic_language`, `ic_cloud_off`, `ic_visibility`, `ic_visibility_off`, `ic_catching_pokemon` (icon minh họa onboarding / placeholder). `ic_bug_report` đặt trong `:debugtool`.
 
 ```kotlin
@@ -69,7 +69,8 @@ object PokeIcons {
     val Favourite = Icons.Outlined.FavoriteBorder; val FavouriteSelected = Icons.Filled.Favorite
     val Profile = Icons.Outlined.Person; val ProfileSelected = Icons.Filled.Person
     val Search = Icons.Filled.Search; val Clear = Icons.Filled.Clear; val Close = Icons.Filled.Close
-    val Back = Icons.AutoMirrored.Filled.ArrowBack; val Delete = Icons.Outlined.Delete
+    val Back = Icons.AutoMirrored.Filled.ArrowBack; val Forward = Icons.AutoMirrored.Filled.ArrowForward  // Forward: mũi tên cây tiến hóa (T19)
+    val Delete = Icons.Outlined.Delete; val Lock = Icons.Outlined.Lock; val Info = Icons.Outlined.Info
     val Language: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_language)
     val CloudOff: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_cloud_off)
     val Visibility / VisibilityOff / Pokeball  // tương tự
