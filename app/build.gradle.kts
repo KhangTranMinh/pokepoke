@@ -62,6 +62,7 @@ dependencies {
     testImplementation(pokepoke.robolectric)
     testImplementation(pokepoke.androidx.test.junit)
     testImplementation(projects.core.testing)
+    testImplementation(coreLibs.okhttp.mockwebserver)
     testImplementation(testFixtures(projects.core.navigation))
     androidTestImplementation(pokepoke.androidx.test.junit)
     androidTestImplementation(libs.espresso.core)
