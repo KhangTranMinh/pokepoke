@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 # ⏸ TẠM TẮT CI (theo yêu cầu user, 2026-11-26): job `build` vẫn chạy và báo xanh để ruleset cho merge,
-# nhưng bỏ qua mọi bước build / test. Bật lại: đổi thành "false" (docs/design/build.md §10).
+# nhưng bỏ qua mọi bước build / test. Bật lại: đổi thành "false" VÀ đổi `runs-on` của job `build`
+# về `macos-latest` (xem comment ở job; docs/design/build.md §10).
 # Trong lúc tắt, agent vẫn phải chạy lệnh "Giống CI" ở local trước khi push.
 env:
   CI_SKIP: "true"
@@ -24,7 +25,15 @@ jobs:
   # vĩnh viễn (ruleset chờ check `build` không bao giờ xuất hiện). Xem docs/design/build.md §10.
   build:
     name: build
-    runs-on: macos-latest
+    # Runner: TẠM dùng ubuntu-latest trong lúc CI_SKIP = "true" (job chỉ echo, không build / test).
+    # Lý do: runner macOS miễn phí ít máy, job có thể xếp hàng (QUEUED) nhiều phút → PR không merge được;
+    # Ubuntu gần như không phải chờ. `runs-on` không đọc được `env`, nên không tự chọn theo CI_SKIP được.
+    #
+    # ⚠️ KHI BẬT LẠI CI (CI_SKIP: "false") PHẢI ĐỔI LẠI THÀNH `macos-latest`:
+    # ảnh Roborazzi trong repo được ghi trên macOS; Robolectric vẽ font theo hệ điều hành, trên Linux
+    # font khác → `verifyRoborazziDebug` fail giả. Chỉ dùng Ubuntu cho CI thật khi đã ghi lại toàn bộ ảnh
+    # trên Linux (và mọi người ghi ảnh trên cùng môi trường đó). Xem docs/design/build.md §10.
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: CI skipped (CI_SKIP=true)

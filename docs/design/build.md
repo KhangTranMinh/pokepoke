@@ -431,12 +431,12 @@ Giữ nguyên `org.gradle.configuration-cache=true` và `kotlin.code.style=offic
 
 **Workflow `.github/workflows/ci.yml`** (tên hiển thị *CI · Build & Test*; tên workflow đổi thoải mái, chỉ tên **job** `build` là check bắt buộc) — job `build` (tên check bắt buộc trong ruleset):
 - Chạy khi: **chỉ** `pull_request` (mở / cập nhật) vào `main` hoặc `release/**`; merge PR **không** chạy lại CI (bỏ trigger `push` từ 2026-11-30, theo yêu cầu: ruleset bắt PR cập nhật theo base nên commit merge đúng bằng code đã test). `concurrency` theo ref, hủy run cũ (`cancel-in-progress`).
-- Runner **`macos-latest`**: ảnh Roborazzi được ghi trên macOS; Robolectric render font trên Linux khác → `verifyRoborazziDebug` sẽ fail giả trên Ubuntu. Repo public nên runner macOS miễn phí.
+- Runner **`macos-latest`** khi CI chạy thật: ảnh Roborazzi được ghi trên macOS; Robolectric render font trên Linux khác → `verifyRoborazziDebug` sẽ fail giả trên Ubuntu. Repo public nên runner macOS miễn phí. **Trong lúc `CI_SKIP` = `"true"` (2026-12-01): tạm dùng `ubuntu-latest`**, vì job chỉ `echo` mà runner macOS có thể xếp hàng nhiều phút, làm PR không merge được (`runs-on` không đọc được `env` nên không tự chọn theo `CI_SKIP`).
 - Bước: `actions/checkout` → `actions/setup-java` (Temurin 21) → `gradle/actions/setup-gradle` (`cache-read-only: false`: mỗi PR tự ghi cache, chỉ PR đó dùng lại; PR mới chạy lần đầu không có cache — chậm hơn khoảng 5–10 phút. Khi bật lại CI mà thấy chậm: thêm `schedule` chạy mỗi đêm trên `main` để làm mới cache dùng chung) → lệnh "Giống CI" ở mục 9 → khi fail: upload artifact `**/build/reports/**`, `**/build/test-results/**`, ảnh diff Roborazzi (`**/build/outputs/roborazzi/**`).
 - **Chỉ build `qaDebug` + `qaRelease`** (không cần khóa release; `qaRelease` kiểm tra R8 / minify). `check` vẫn chạy unit test mọi variant của `:app` và mọi module, `verifyReleaseHasNoDebugTool`, `verifyModuleDependencies`, lint.
 - Secret: chỉ `ENV_SECRETS_TOML` (tùy chọn, §4b; hiện chưa đặt vì chưa có secret). Khi cần CI build `prodRelease`: tạo `configs/signing/release.*` từ GitHub Secrets trong một job riêng (chưa làm).
 
-- ⏸ **Tạm tắt** (2026-11-26, theo yêu cầu): `env.CI_SKIP: "true"` trong `ci.yml` → job `build` chỉ in một dòng rồi xanh (ruleset vẫn thỏa). Trong lúc tắt, agent **bắt buộc** chạy lệnh "Giống CI" (mục 9) ở local trước khi push và ghi kết quả vào body PR. Bật lại: `CI_SKIP: "false"` (một PR).
+- ⏸ **Tạm tắt** (2026-11-26, theo yêu cầu): `env.CI_SKIP: "true"` trong `ci.yml` → job `build` chỉ in một dòng rồi xanh (ruleset vẫn thỏa). Trong lúc tắt, agent **bắt buộc** chạy lệnh "Giống CI" (mục 9) ở local trước khi push và ghi kết quả vào body PR. Bật lại (một PR): `CI_SKIP: "false"` **và** đổi `runs-on` về `macos-latest` (comment trong `ci.yml` ghi lý do).
 
 **Hai nơi cấu hình, nối với nhau bằng tên check `build`:**
 
