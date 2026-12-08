@@ -57,5 +57,5 @@ Yêu cầu JDK và Android SDK (xem `docs/design/build.md` §1 cho version). Có
 
 - [Yêu cầu](docs/requirements.md) · [Kế hoạch](docs/plan.md) · [Danh sách task](docs/tasks.md) · [Quyết định](docs/decisions.md)
 - Thiết kế: [contracts](docs/design/contracts.md) · [layers](docs/design/layers.md) · [screens](docs/design/screens.md) · [designsystem](docs/design/designsystem.md) · [deeplinks](docs/design/deeplinks.md) · [build](docs/design/build.md)
-- [`docs/backend/`](docs/backend/README.md): thiết kế cho backend, sẽ làm ở một repo riêng (không phải code của app này).
+- [`docs/backend/`](docs/backend/README.md): con trỏ tới repo backend [`pokepoke-backend`](https://github.com/KhangTranMinh/pokepoke-backend) (tài liệu backend nằm ở đó).
 - Quy ước làm việc với git / agent: [CLAUDE.md](CLAUDE.md).
