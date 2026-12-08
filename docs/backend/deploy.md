@@ -1,201 +1,309 @@
 # Poke Poke Backend — Deploy lên VPS
 
-> Mục tiêu kép: chạy backend ổn định **và** học deploy. Lộ trình đi từ thủ công tới tự động. Mỗi bước là một task `Dxx` ở [tasks.md](tasks.md).
+> Mục tiêu kép: chạy backend ổn định **và** học deploy. Lộ trình đi từ thủ công tới tự động; mỗi bước là một task `Dxx` ở [tasks.md](tasks.md).
 >
-> Agent chỉ viết script / config / tài liệu và chạy thử ở local. **User** là người SSH vào VPS, tạo secret và chạy deploy prod.
+> Agent chỉ viết script / config / tài liệu trong `deploy/` và chạy thử ở local. **User** là người SSH vào VPS, tạo secret và chạy deploy.
+>
+> Người mới: đọc [vps-setup.md](vps-setup.md) trước. File đó giải thích từng lệnh đã chạy ở D01 (SSH, tường lửa, sudo...), các mục dưới đây dùng lại những khái niệm đó.
 
-## 1. Chọn VPS
+## 1. VPS
 
-### 1.1. Yêu cầu
+### 1.1. Đã chọn
 
-- ≤ **$4 / tháng**. Backend Go + SQLite + Caddy dùng < 250 MB RAM, nên **512 MB là đủ**, 1 GB thì thoải mái.
-- Datacenter **Singapore**: ping từ VN ~30–50 ms, ổn định hơn nhiều so với EU / US (180–300 ms, chịu ảnh hưởng nặng khi các tuyến cáp quang biển gặp sự cố).
-- Ubuntu 24.04 LTS, IPv4 public, có snapshot / reinstall nhanh để làm hỏng rồi làm lại khi học.
+| Mục | Giá trị |
+|---|---|
+| Nhà cung cấp | VPS Việt Nam, dòng "Cheap", 60.500 đ / tháng (gồm VAT), trả theo tháng |
+| Cấu hình | KVM, 1 vCPU (Xeon Platinum / EPYC), 1 GB RAM, 20 GB SSD, **1 IPv4 riêng** `221.121.0.96` |
+| Hệ điều hành | Ubuntu 24.04 LTS |
+| Không có | Backup, snapshot → bù bằng [vps-setup.md §11](vps-setup.md#11-dựng-lại-từ-đầu-tóm-tắt-lệnh) (dựng lại ~20 phút) + backup DB prod ra ngoài VPS (§9) |
+| Đặc biệt | Nhà cung cấp có **tường lửa mạng** trước VPS: thêm cổng mới phải mở ở **cả** trang quản lý lẫn `ufw` ([vps-setup.md §3](vps-setup.md#3-mở-cổng-80--443-ở-tường-lửa-của-nhà-cung-cấp)) |
 
-### 1.2. So sánh (giá tham khảo tháng 11/2026; giá VPS năm 2026 tăng nhiều, **kiểm tra lại trước khi mua**)
+Ping trong nước thấp. Kết nối quốc tế (PokeAPI, GitHub, Let's Encrypt, Google) đôi khi chậm: chỉ ảnh hưởng lần sync đầu, sau đó server đã cache.
 
-| Nhà cung cấp | Gói | Giá | Singapore | Tài liệu | Nhận xét |
-|---|---|---|---|---|---|
-| **Vultr** | Cloud Compute Regular 512 MB, IPv4 | ~$3.50 | ✅ (gói rẻ chỉ có ở vài region) | Nhiều | **Đề xuất chính**: phổ biến, giao diện đơn giản, snapshot dễ, 512 MB đủ cho stack Go |
-| **Oracle Cloud Always Free** | Ampere A1 (ARM) hoặc AMD micro 1 GB | $0 | ✅ | Rất nhiều | Miễn phí và dư tài nguyên. Nhưng đăng ký hay bị từ chối, A1 ở Singapore thường hết capacity, hạn mức có thể đã bị giảm năm 2026, có rủi ro bị thu hồi VM. Firewall 2 lớp (Security List + iptables) dễ gây nhầm cho người mới |
-| **Cherry Servers** | Cloud VPS 1 GB | ~€3 | ✅ | Ít | 1 GB đúng ngân sách |
-| DigitalOcean | Droplet 512 MB / 1 GB | $4 / ~$6–7 | ✅ | **Nhiều nhất** | Gói 512 MB đúng $4. Tutorial của DO dùng được cho mọi nhà cung cấp |
-| Hetzner | CX / CPX | EU ~€5.5; SG ~$9+ | ✅ | Nhiều | Không còn rẻ sau đợt tăng giá 2026 |
-| VPS Việt Nam (Vietnix, AZDIGI, BizFly...) | 1 GB | ~80–120k VND | HN / HCM | Chủ yếu tiếng Việt | Ping trong nước thấp nhất; thường cần KYC, traffic quốc tế (PokeAPI, GitHub, Let's Encrypt, email API) đôi khi chậm |
+### 1.2. Yêu cầu khi chọn VPS (dùng lại khi đổi nhà cung cấp)
 
-### 1.3. Đề xuất
+- **IPv4 public riêng** (không NAT): cần cổng 80 / 443 chuẩn cho HTTPS.
+- **KVM** (không LXC / OpenVZ): tường lửa, swap, systemd đầy đủ.
+- Ubuntu 24.04 LTS; có nút cài lại hệ điều hành; có console web (đường vào khi lỡ khóa SSH).
+- ≥ 1 GB RAM (3 môi trường), ≥ 15 GB disk.
+- Kiểm tra sau khi nhận: [vps-setup.md §2](vps-setup.md#2-kiểm-tra-vps-ngay-sau-khi-nhận).
 
-1. **Vultr Singapore $3.50 (512 MB)**: rẻ, ổn định, tài liệu nhiều. Nếu region Singapore hết gói $3.50 thì DigitalOcean Singapore $4 cũng được.
-2. Muốn **$0** và chịu được rắc rối lúc đăng ký: Oracle Always Free Singapore. Go build `arm64` chỉ cần đổi `GOARCH`.
-3. Kiến thức deploy (Ubuntu, SSH, ufw, Caddy, systemd) **không phụ thuộc nhà cung cấp**. Tài liệu tốt nhất: DigitalOcean Community Tutorials, tài liệu chính thức của Caddy, Litestream, Ubuntu Server.
+### 1.3. Phương án dự phòng
 
-### 1.4. Không có domain riêng
+Vultr / DigitalOcean, region **Singapore**, gói 1 GB (~$5–6 / tháng, tính theo giờ, có snapshot). Đổi nhà cung cấp: VPS mới → [vps-setup.md §11](vps-setup.md#11-dựng-lại-từ-đầu-tóm-tắt-lệnh) → D02–D03 → sửa IP 3 tên miền trên DuckDNS → restore DB prod (§9). **App không phải sửa gì** vì tên miền không đổi.
 
-Không mua domain vẫn làm được đủ tính năng. Cần xử lý ba chỗ:
+## 2. Tên miền (không mua domain)
 
-| Cần | Cách làm không cần domain | Đánh đổi |
+| Môi trường | Tên miền | Port backend |
 |---|---|---|
-| **HTTPS** (bắt buộc: Android chặn HTTP cleartext mặc định, iOS cũng vậy (ATS), web cần HTTPS để dùng Google Sign-In) | **DuckDNS**: subdomain miễn phí `pokepoke.duckdns.org` trỏ về IP VPS. Caddy tự lấy cert Let's Encrypt bằng HTTP-01 (port 80), giống domain thật | Phụ thuộc dịch vụ miễn phí (thỉnh thoảng DNS chậm / gián đoạn); tên không "đẹp" |
-| | Phương án 2: **cert Let's Encrypt cho địa chỉ IP** (GA từ 01/2026, cert chỉ sống ~6 ngày, profile `shortlived`). Caddy tự gia hạn nhưng cần cấu hình thêm (`default_sni`), ít tài liệu | Đổi IP (đổi VPS) thì mọi client phải đổi base URL; tính năng mới, dễ gặp lỗi |
-| **Gửi email OTP** | **Gmail SMTP + App Password** (`smtp.gmail.com:587`, STARTTLS). Bật 2-Step Verification cho tài khoản Gmail (nên tạo Gmail riêng cho project) → tạo App Password. Email gửi từ Gmail thật nên Google đã ký DKIM, ít vào spam | Giới hạn ~500 email / ngày; người nhận thấy địa chỉ `@gmail.com`; không dùng cho gửi hàng loạt |
-| **Google login** | Không cần domain: server chỉ kiểm ID token. OAuth consent screen để ở chế độ **Testing** (≤ 100 test user, thêm email của mình vào) | Muốn mở cho mọi người (Production) thì Google yêu cầu link trang chủ / privacy policy; có thể host trên GitHub Pages, kiểm tra yêu cầu lúc đó |
+| dev | `pokepoke-dev.duckdns.org` | 8081 |
+| qa | `pokepoke-qa.duckdns.org` | 8082 |
+| prod | `pokepoke-prod.duckdns.org` | 8083 |
 
-**Mất gì so với có domain + Cloudflare:**
-- Không có CDN cache ảnh ở edge: ảnh đi thẳng từ VPS (Singapore → VN vẫn nhanh). Client cache ảnh nhờ header `immutable`. Băng thông VPS (500 GB+ / tháng) dư cho app cá nhân.
-- IP VPS lộ ra (không có proxy chống DDoS). Chấp nhận được với project học; firewall + rate limit vẫn có.
-- Không học được phần DNS record cho email (SPF / DKIM / DMARC). Có thể học sau nếu mua domain: chỉ phải đổi `PUBLIC_BASE_URL`, `MAIL_*`, Caddyfile, không đổi code.
+- DuckDNS: subdomain miễn phí (tối đa 5 / tài khoản), đặt IP một lần (IP VPS tĩnh). Token DuckDNS là bí mật, Phase 1 không dùng.
+- **Staging tạm bỏ**: app flavor `stg` gọi backend qa. Thêm sau: subdomain `pokepoke-stg` + env file + khối Caddy + port 8084.
+- **Vì sao cần HTTPS**: Android chặn HTTP cleartext mặc định (iOS: ATS); web cần HTTPS cho Google Sign-In. Caddy tự lấy cert Let's Encrypt cho từng tên miền qua cổng 80 (HTTP-01).
+- **Mất gì so với domain riêng + Cloudflare**: không có CDN cache ảnh ở edge (ảnh đi thẳng từ VPS; client vẫn cache nhờ header `immutable`); IP VPS lộ ra (không có proxy chống DDoS; chấp nhận được với project học); không học phần DNS cho email (SPF / DKIM / DMARC). Mua domain sau này chỉ phải đổi `PUBLIC_BASE_URL`, Caddyfile, base URL của app; không đổi code.
+- Dự phòng nếu DuckDNS gián đoạn lâu: `sslip.io` (`pokepoke-dev.221-121-0-96.sslip.io` tự trỏ về IP, không cần tài khoản; nhược điểm: IP nằm trong tên, rủi ro hạn mức Let's Encrypt dùng chung), hoặc mua domain rẻ.
 
-**Không phải bỏ tính năng nào.** Cập nhật IP cho DuckDNS: IP VPS là IP tĩnh nên chỉ cần đặt một lần trên trang DuckDNS, không cần chạy script cập nhật định kỳ.
+## 3. Lộ trình
 
-**Google Cloud**: tạo project → OAuth consent screen (External, Testing) → Web client ID (dùng cho Android và web) + iOS client ID (khi có iOS) → đặt tất cả vào `GOOGLE_CLIENT_IDS`. Client Android còn cần Android client ID theo package + SHA-1 (việc của repo client).
-
-Nếu sau này mua domain: thêm Cloudflare (DNS + proxy + cache ảnh, SSL Full (strict)) và email có domain riêng (Resend / Brevo + SPF / DKIM / DMARC).
-
-## 2. Lộ trình học deploy
-
-| Bước | Task | Học được | Kết quả |
+| Phase | Task | Học được | Kết quả |
 |---|---|---|---|
-| 0 | D01 | Tạo VM, SSH key, user thường, firewall, cập nhật tự động, fail2ban, swap | VPS an toàn, chỉ mở 22/80/443 |
-| 1 | D02 | DNS (DuckDNS), reverse proxy, HTTPS tự động | `https://pokepoke.duckdns.org` có cert hợp lệ |
-| 2 | D03 | systemd, user hệ thống, env file, `journalctl`, deploy bằng `scp` | Backend chạy thật, tự restart, sống sau reboot |
-| 3 | D04 | Gửi email qua SMTP, Google Cloud OAuth | OTP gửi tới hộp thư thật, đăng nhập Google chạy |
-| 4 | D05 | Backup liên tục SQLite, restore | Mất VPS vẫn khôi phục được dữ liệu user |
-| 5 | D06 | GitHub Actions, SSH deploy, release theo thư mục + symlink, rollback | Deploy một nút bấm |
-| 6 | D07 | Uptime monitor, log rotation, cảnh báo | Biết khi nào server chết và vì sao |
-| (tùy chọn) | D08 | Docker / Compose | So sánh với cách systemd |
+| 1 | **D01** ✅ | Kiểm tra VPS, SSH key, user thường + sudo, 2 lớp tường lửa, fail2ban, tự vá, swap | VPS an toàn, chỉ mở 22 / 80 / 443 ([vps-setup.md](vps-setup.md)) |
+| 1 | D02 | Reverse proxy, HTTPS tự động, nhiều tên miền trên một máy | 3 tên miền có cert hợp lệ |
+| 1 | D03 | systemd (unit template), user hệ thống, env file, `journalctl`, deploy bằng `scp` + symlink, rollback | Backend 3 môi trường chạy thật, tự restart, sống sau reboot |
+| 1 | D04 | Google Cloud OAuth (consent screen, client ID) | Đăng nhập Google thật chạy trên dev / qa / prod |
+| 1 | D05 | Backup / restore SQLite, cron | DB prod có bản sao ngoài VPS; đã thử restore |
+| 2 | D06 | Litestream → Cloudflare R2 | Backup liên tục (mất tối đa vài giây dữ liệu) |
+| 2 | D07 | GitHub Actions, SSH deploy, sudoers tối thiểu | Deploy một nút bấm, tự rollback khi smoke fail |
+| 2 | D08 | Uptime monitor, giới hạn log, cảnh báo | Biết khi nào server chết và vì sao |
+| 2 | D09 | Gửi email qua SMTP (Gmail App Password) | OTP email tới hộp thư thật |
+| (tùy chọn) | D10 | Docker / Compose | So sánh với cách systemd |
 
-### 2.1. D01: chuẩn bị VPS
+Thứ tự trong Phase 1: B01 → **D02 → D03** (deploy bản chỉ có `/health` lên cả 3 môi trường: học deploy khi code còn đơn giản) → B02–B07 → D04 → B08–B10 → D05. Chi tiết: [tasks.md](tasks.md).
 
-```sh
-# máy local
-ssh-keygen -t ed25519 -C "pokepoke-vps"
-# VPS (root lần đầu)
-adduser deploy && usermod -aG sudo deploy
-install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown deploy: /home/deploy/.ssh/authorized_keys
-# /etc/ssh/sshd_config.d/10-hardening.conf: PermitRootLogin no, PasswordAuthentication no, KbdInteractiveAuthentication no
-systemctl restart ssh            # mở phiên SSH thứ 2 để thử TRƯỚC khi đóng phiên cũ
-apt update && apt full-upgrade -y && apt install -y ufw fail2ban unattended-upgrades sqlite3
-ufw default deny incoming && ufw allow OpenSSH && ufw allow 80,443/tcp && ufw enable
-fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-echo '/swapfile none swap sw 0 0' >> /etc/fstab && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf
-timedatectl set-timezone UTC
+## 4. D01: chuẩn bị VPS ✅
+
+Đã xong ngày 2026-12-08. Toàn bộ lệnh + giải thích: [vps-setup.md](vps-setup.md). Kết quả: đăng nhập `ssh pokepoke` (user `deploy`, chỉ SSH key), root / mật khẩu bị cấm, `ufw` + tường lửa nhà cung cấp chỉ mở 22 / 80 / 443, fail2ban, unattended-upgrades, swap 1 GB, múi giờ UTC.
+
+## 5. Bố cục trên VPS (3 môi trường)
+
+```
+/opt/pokepoke/releases/<version>/pokepoke-backend   ← mỗi bản build một thư mục (version = git sha ngắn), dùng chung cho mọi env
+/opt/pokepoke/dev/current  -> ../releases/<version> ← symlink: env đang chạy bản nào
+/opt/pokepoke/dev/previous -> ../releases/<version> ← bản trước, để rollback
+/opt/pokepoke/qa/{current,previous}
+/opt/pokepoke/prod/{current,previous}
+
+/etc/pokepoke/dev.env  qa.env  prod.env             ← cấu hình từng env (plan.md §10), root:root 600
+/var/lib/pokepoke/<env>/pokepoke.db                  ← SQLite (owner pokepoke, 700)
+/srv/pokepoke/<env>/images/                          ← ảnh (owner pokepoke, 755: Caddy đọc được)
+/var/backups/pokepoke/                               ← backup DB prod (§9), root:deploy 750
+/var/log/caddy/<env>.access.log                      ← log truy cập
 ```
 
-### 2.2. D02: Caddy + HTTPS
+- **User hệ thống `pokepoke`** (không shell, không đăng nhập được) chạy cả 3 instance. Tách khỏi `deploy`: lỡ backend bị chiếm quyền thì kẻ tấn công chỉ có quyền của `pokepoke` (ghi được DB / ảnh, không sudo, không đọc được env file vì systemd đọc file đó bằng root rồi mới hạ quyền).
+- **Cùng một binary cho mọi env**: build một lần → thư mục `releases/<version>` → trỏ `dev/current` vào → thử → trỏ `qa/current` vào cùng bản đó → ... → `prod`. Bản lên prod chính là bản đã thử ở dev / qa.
+- Chuẩn bị một lần (user, trên VPS):
+
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin pokepoke
+for env in dev qa prod; do
+  sudo install -d -m 755 -o root -g root /opt/pokepoke/$env
+  sudo install -d -m 700 -o pokepoke -g pokepoke /var/lib/pokepoke/$env
+  sudo install -d -m 755 -o pokepoke -g pokepoke /srv/pokepoke/$env/images
+done
+sudo install -d -m 755 /opt/pokepoke/releases
+sudo install -d -m 700 /etc/pokepoke
+sudo install -d -m 750 -o root -g deploy /var/backups/pokepoke   # deploy đọc được để kéo backup về Mac (§9)
+# env file: chép từ deploy/env/<env>.env.example, sửa giá trị, quyền 600
+sudo install -m 600 /tmp/dev.env /etc/pokepoke/dev.env      # tương tự qa, prod
+```
+
+## 6. D04: Google Cloud (đăng nhập Google)
+
+Mỗi Firebase project **cũng là một Google Cloud project**, nên cấu hình ngay trong 2 project đã có, không tạo project mới:
+
+| Firebase / Cloud project | Môi trường backend | Package Android cần Android OAuth client |
+|---|---|---|
+| `pokepoke2026` | dev, qa (và stg của app) | `com.khangtm.pokepoke.dev`, `.qa`, `.stg` (khóa debug, SHA-1 ở `docs/design/build.md` §12.1 của repo app) |
+| `pokepoke2026-prod` | prod | `com.khangtm.pokepoke` (SHA-1 khóa release + khóa debug cho `prodDebug`; lên Play thì thêm SHA-1 khóa ký của Google Play) |
+
+Các bước (user làm, mỗi project một lần). Trên console mới, các mục này nằm trong **Google Auth Platform**:
+
+1. **Branding / Audience (OAuth consent screen)**: User type **External**, trạng thái **Testing**, thêm email Google của bạn (và tester) vào **Test users** (≤ 100). Production chỉ cần khi mở cho mọi người (Google yêu cầu trang chủ + privacy policy, có thể host trên GitHub Pages).
+2. **Clients → Web application**: nếu đã có "Web client (auto created by Google Service)" thì dùng luôn; chưa có thì tạo mới, không cần redirect URI. **Client ID của Web client** là giá trị cho `GOOGLE_CLIENT_IDS` (backend) và `serverClientId` (app). Không cần client secret.
+3. **Clients → Android**: mỗi package + SHA-1 một client. Backend **không** dùng các ID này (ID token do Credential Manager cấp có `aud` = Web client ID), nhưng thiếu thì Google Sign-In trên app báo lỗi khó hiểu.
+4. Điền `GOOGLE_CLIENT_IDS` vào `/etc/pokepoke/<env>.env` → `sudo systemctl restart pokepoke-backend@<env>`.
+5. Kiểm tra: build app flavor `dev` trỏ vào `pokepoke-dev`, đăng nhập Google → `200 authenticated`. Client ID là định danh, **không phải bí mật**.
+
+## 7. D02: Caddy + HTTPS cho 3 tên miền
+
+Cài Caddy từ kho chính thức (hướng dẫn "Install → Debian, Ubuntu" trên caddyserver.com): Caddy chạy bằng user `caddy`, tự lấy / gia hạn cert, tự chuyển HTTP → HTTPS.
+
+`deploy/Caddyfile` (chép vào `/etc/caddy/Caddyfile`):
 
 ```caddyfile
-{$HOST} {                       # vd. pokepoke.duckdns.org
+{
+    email <email-của-bạn>       # Let's Encrypt báo khi cert có vấn đề
+}
+
+(pokepoke) {                    # snippet dùng chung; {args[0]} = env, {args[1]} = port
     encode zstd gzip
     handle_path /images/* {
-        root * /srv/pokepoke/images
+        root * /srv/pokepoke/{args[0]}/images
         header Cache-Control "public, max-age=31536000, immutable"
         file_server
     }
     handle {
-        reverse_proxy 127.0.0.1:8080
+        reverse_proxy 127.0.0.1:{args[1]}
     }
     log {
-        output file /var/log/caddy/access.log { roll_size 10MiB roll_keep 5 }
+        output file /var/log/caddy/{args[0]}.access.log {
+            roll_size 10MiB
+            roll_keep 5
+        }
         format json
     }
 }
+
+pokepoke-dev.duckdns.org {
+    import pokepoke dev 8081
+}
+pokepoke-qa.duckdns.org {
+    import pokepoke qa 8082
+}
+pokepoke-prod.duckdns.org {
+    import pokepoke prod 8083
+}
 ```
 
-Kiểm tra: `curl -I https://pokepoke.duckdns.org`; xem log `journalctl -u caddy`.
-Lưu ý: log access của Caddy không ghi body. Kiểm tra lại để chắc **không** ghi header `Authorization`: Caddy mặc định đã che header này, nhưng vẫn phải xác nhận.
+- Cú pháp tham số snippet (`{args[0]}`) theo Caddy 2.7+; kiểm lại với bản đã cài (`caddy version`) và chạy `caddy validate --config /etc/caddy/Caddyfile` trước khi `sudo systemctl reload caddy`.
+- Trước khi có backend: `reverse_proxy` trả `502`, nhưng cert vẫn được cấp → kiểm `curl -I https://pokepoke-dev.duckdns.org` (cert hợp lệ, status 502 là đúng). Thêm tạm `respond /hello "ok"` nếu muốn thấy 200.
+- Log access của Caddy không ghi body, và mặc định che header `Authorization`; vẫn kiểm lại một dòng log thật để chắc chắn.
+- `reload` (không phải `restart`): áp cấu hình mới không ngắt kết nối đang có; cấu hình lỗi thì Caddy giữ cấu hình cũ.
+- Xem log: `journalctl -u caddy -f`; lỗi cert thường do cổng 80 bị chặn (kiểm cả hai tường lửa) hoặc DNS chưa trỏ đúng (`dig +short <tên miền>`).
 
-### 2.3. D03: systemd
+## 8. D03: systemd + deploy tay
 
-Thư mục:
+### 8.1. Unit template
 
-```
-/opt/pokepoke/releases/<git-sha>/pokepoke-backend   ← mỗi bản một thư mục
-/opt/pokepoke/current -> releases/<git-sha>          ← symlink; rollback = đổi symlink
-/var/lib/pokepoke/pokepoke.db                        ← SQLite (owner: pokepoke)
-/srv/pokepoke/images/                                ← ảnh (owner: pokepoke, Caddy đọc được)
-/etc/pokepoke/backend.env                            ← secret, chmod 600
-```
-
-`deploy/pokepoke-backend.service`:
+`deploy/pokepoke-backend@.service` (chép vào `/etc/systemd/system/`). Ký tự `@` biến file thành **template**: `pokepoke-backend@dev` thay `%i` bằng `dev`, nên một file phục vụ cả 3 môi trường.
 
 ```ini
 [Unit]
-Description=Poke Poke backend
+Description=Poke Poke backend (%i)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=pokepoke
 Group=pokepoke
-EnvironmentFile=/etc/pokepoke/backend.env
-ExecStart=/opt/pokepoke/current/pokepoke-backend
+EnvironmentFile=/etc/pokepoke/%i.env
+ExecStart=/opt/pokepoke/%i/current/pokepoke-backend
 Restart=on-failure
 RestartSec=3
+TimeoutStopSec=15
+UMask=0022
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/pokepoke /srv/pokepoke/images
+ReadWritePaths=/var/lib/pokepoke/%i /srv/pokepoke/%i/images
 MemoryMax=200M
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-Deploy tay:
+| Dòng | Lý do |
+|---|---|
+| `After/Wants=network-online.target` | Chờ có mạng mới chạy (job sync gọi PokeAPI ngay khi khởi động) |
+| `User/Group=pokepoke` | Không chạy bằng root (§5) |
+| `EnvironmentFile` | Nạp cấu hình của đúng env |
+| `Restart=on-failure`, `RestartSec=3` | Crash thì tự chạy lại sau 3 giây |
+| `TimeoutStopSec=15` | Cho graceful shutdown (≤ 10 s) kịp xong trước khi bị kill |
+| `UMask=0022` | File ảnh tạo ra có quyền 644 → Caddy đọc được |
+| `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` | Sandbox: process không leo quyền được, thấy toàn bộ hệ thống là **chỉ đọc**, không thấy `/home`, có `/tmp` riêng |
+| `ReadWritePaths` | Ngoại lệ duy nhất được ghi: DB và ảnh **của chính env đó** (dev không ghi được dữ liệu prod) |
+| `MemoryMax=200M` | Một instance rò bộ nhớ không kéo sập cả VPS |
 
 ```sh
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(git rev-parse --short HEAD)" -o dist/pokepoke-backend ./cmd/server
-scp dist/pokepoke-backend deploy@vps:/tmp/
-# trên VPS
-sudo install -D -m 755 /tmp/pokepoke-backend /opt/pokepoke/releases/<sha>/pokepoke-backend
-sudo ln -sfn /opt/pokepoke/releases/<sha> /opt/pokepoke/current && sudo systemctl restart pokepoke-backend
-./smoke.sh https://pokepoke.duckdns.org
+sudo systemctl daemon-reload                       # nạp file unit mới / đã sửa
+sudo systemctl enable --now pokepoke-backend@dev   # chạy ngay + tự chạy khi khởi động
+systemctl status pokepoke-backend@dev
+journalctl -u pokepoke-backend@dev -f              # xem log trực tiếp
 ```
 
-Học thêm: `systemctl status`, `journalctl -u pokepoke-backend -f`, `ss -tlnp`, `htop`, `free -h`, `sqlite3 /var/lib/pokepoke/pokepoke.db '.tables'`.
+Lần đầu bật từng env một (sync lần đầu tốn CPU / RAM, plan.md §12).
 
-Backend cần graceful shutdown: bắt `SIGTERM`, ngừng nhận request, chờ request đang chạy (≤ 10 s), dừng job nền, đóng DB. Restart như vậy chỉ gián đoạn ~1 s. Chấp nhận được cho project cá nhân.
+### 8.2. Deploy tay
 
-### 2.4. D04: email + Google
+`deploy/deploy.sh <env> [<version>]` chạy **trên Mac**, làm đúng các bước dưới (agent viết script; user chạy). Không có `<version>` thì build bản mới từ commit hiện tại; có thì dùng lại bản đã có trên VPS (đưa bản đã thử ở dev lên qa / prod).
 
-- Tạo Gmail riêng cho project → bật 2-Step Verification → tạo App Password → điền `SMTP_*` (§1.4). Gửi thử tới vài hộp thư (Gmail, Outlook), kiểm tra không vào spam.
-- Kiểm tra VPS gửi được ra port 587: `nc -vz smtp.gmail.com 587` (một số nhà cung cấp chặn port 25, còn 587 thường mở).
-- Google Cloud Console theo §1.4, điền `GOOGLE_CLIENT_IDS`. Kiểm tra bằng một ID token thật (lấy từ client đang phát triển hoặc OAuth Playground).
+```sh
+# 1. Build trên Mac (cross-compile cho Linux x86-64, không cần Go trên VPS)
+VERSION=$(git rev-parse --short HEAD)
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+  -o dist/pokepoke-backend ./cmd/server
+# 2. Đưa lên VPS
+scp dist/pokepoke-backend pokepoke:/tmp/pokepoke-backend-$VERSION
+# 3. Cài + đổi symlink + restart (ssh -t để nhập mật khẩu sudo)
+ssh -t pokepoke "
+  sudo install -D -m 755 /tmp/pokepoke-backend-$VERSION /opt/pokepoke/releases/$VERSION/pokepoke-backend &&
+  cd /opt/pokepoke/$ENV &&
+  { [ -L current ] && sudo ln -sfn \$(readlink current) previous || true; } &&
+  sudo ln -sfn ../releases/$VERSION current &&
+  sudo systemctl restart pokepoke-backend@$ENV"
+# 4. Kiểm tra
+deploy/smoke.sh https://pokepoke-$ENV.duckdns.org
+```
 
-### 2.5. D05: backup bằng Litestream
+- **Rollback**: `ssh -t pokepoke "cd /opt/pokepoke/<env> && sudo ln -sfn \$(readlink previous) current && sudo systemctl restart pokepoke-backend@<env>"`.
+- `ln -sfn`: tạo / thay symlink (`-f` ghi đè, `-n` coi symlink cũ là file chứ không đi vào thư mục nó trỏ tới).
+- Dọn bản cũ: giữ 5 thư mục `releases/` gần nhất (script tự xóa phần còn lại, **trừ** bản đang được `current` / `previous` của env nào đó trỏ tới).
+- Migration chạy khi backend khởi động. Chỉ viết migration **tương thích ngược** (thêm cột nullable trước, xóa ở bản sau) để rollback binary không vỡ DB.
+- Backend cần graceful shutdown: bắt `SIGTERM`, ngừng nhận request, chờ request đang chạy (≤ 10 s), dừng job nền, đóng DB. Restart như vậy chỉ gián đoạn ~1 s.
+
+`deploy/smoke.sh <base-url>`: `GET /health/live` 200; `/health/ready` 200 (cho phép chờ tối đa vài phút sau lần sync đầu); `GET /v1/pokemon?limit=1` có item với `imageUrl` bắt đầu bằng `<base-url>/images/`; `GET` URL ảnh đó 200; `GET /v1/me` không token → 401. Thoát mã ≠ 0 nếu có bước sai.
+
+Lệnh hữu ích: `systemctl status`, `journalctl -u pokepoke-backend@<env> -f`, `ss -tlnp` (backend chỉ nghe `127.0.0.1`), `htop`, `free -h`, `df -h`, `sudo -u pokepoke sqlite3 /var/lib/pokepoke/<env>/pokepoke.db '.tables'`.
+
+## 9. D05: backup DB prod (Phase 1)
+
+Chỉ **prod** có dữ liệu user thật cần giữ; dev / qa mất thì thôi. Dữ liệu Pokémon và ảnh không cần backup (tự sync lại).
+
+1. **Trên VPS, mỗi ngày** (`deploy/backup-prod.sh` → `/usr/local/bin/pokepoke-backup`, cron của root lúc 03:00 UTC):
+   ```sh
+   sqlite3 /var/lib/pokepoke/prod/pokepoke.db ".backup '/var/backups/pokepoke/prod-$(date +%F).db'"
+   gzip -f /var/backups/pokepoke/prod-$(date +%F).db
+   chgrp deploy /var/backups/pokepoke/prod-*.db.gz && chmod 640 /var/backups/pokepoke/prod-*.db.gz
+   find /var/backups/pokepoke -name 'prod-*.db.gz' -mtime +14 -delete
+   ```
+   `.backup` của SQLite chép nhất quán **trong khi backend vẫn chạy** (chép file `.db` bằng `cp` lúc đang ghi có thể ra bản hỏng, nhất là với WAL). Giữ 14 ngày.
+2. **Ra ngoài VPS** (VPS không có backup / snapshot, nên bản nằm trên VPS không đủ): `deploy/pull-backup.sh` chạy trên Mac, `rsync` thư mục `/var/backups/pokepoke` về `~/pokepoke-backups/`. Chạy tay mỗi tuần, hoặc đặt lịch bằng launchd. Phase 2 thay bằng Litestream → R2 (D06).
+3. **Diễn tập restore** (bắt buộc, ghi vào `deploy/restore.md`): giải nén một bản → `sqlite3 <file> 'PRAGMA integrity_check; SELECT count(*) FROM users;'` → dừng `pokepoke-backend@prod`, thay file DB (owner `pokepoke`), chạy lại → đăng nhập + xem favourite. Làm thử trên **dev** trước.
+
+## 10. Phase 2
+
+### 10.1. D06: Litestream
 
 - Litestream chạy như service riêng, đọc WAL và đẩy liên tục lên Cloudflare R2 (10 GB free) qua API S3. Mất tối đa vài giây dữ liệu nếu VPS chết.
-- `deploy/litestream.yml`: `dbs: - path: /var/lib/pokepoke/pokepoke.db; replicas: - type: s3, bucket, endpoint R2, retention 168h`. Credential R2 để trong env file riêng của Litestream (600).
-- **Diễn tập restore**: `litestream restore -o /tmp/restore.db s3://...` → chạy backend local trỏ vào file đó → đăng nhập + xem favourite. Ghi các bước vào `deploy/restore.md`.
-- Ảnh không cần backup (tải lại được). `DATA_KEY` / `OTP_KEY` lưu riêng trong password manager: mất `DATA_KEY` thì không giải mã được secret 2FA.
+- `deploy/litestream.yml`: `dbs: - path: /var/lib/pokepoke/prod/pokepoke.db; replicas: - type: s3, bucket, endpoint R2, retention 168h`. Credential R2 trong env file riêng của Litestream (600).
+- Diễn tập restore: `litestream restore -o /tmp/restore.db s3://...` → chạy backend trỏ vào file đó → đăng nhập + xem favourite.
+- `DATA_KEY` / `OTP_KEY` lưu riêng trong password manager: mất `DATA_KEY` thì không giải mã được secret 2FA.
 
-### 2.6. D06: CI/CD (GitHub Actions ở repo backend)
+### 10.2. D07: CI/CD (GitHub Actions ở repo backend)
 
-- `ci.yml` (PR + push `main`): `go vet`, `golangci-lint`, `go test -race -cover ./...`, `govulncheck`, `sqlc diff` (code sinh ra khớp với SQL).
-- `deploy.yml` (chạy tay `workflow_dispatch`, hoặc khi user push tag `v*`): build binary → `scp` lên `/opt/pokepoke/releases/<sha>/` → đổi symlink → `systemctl restart` → `smoke.sh`. Smoke fail thì tự đổi symlink về bản trước và restart.
-- Secret trong GitHub Environment `prod` (required reviewer = user): `SSH_PRIVATE_KEY` (key riêng cho CI), `SSH_HOST`, `SSH_KNOWN_HOSTS`.
-- User `deploy` trên VPS chỉ được `sudo` đúng các lệnh cần thiết (`/etc/sudoers.d/pokepoke-deploy`: `systemctl restart pokepoke-backend`, `ln`, `install` vào `/opt/pokepoke`). Học nguyên tắc quyền tối thiểu.
-- Migration chạy khi khởi động. Chỉ viết migration **tương thích ngược** (thêm cột nullable trước, xóa ở bản sau) để rollback binary không vỡ DB.
+- `ci.yml` (PR + push `main`): `go vet`, `golangci-lint`, `go test -race -cover ./...`, `govulncheck`, `sqlc diff`. (Có từ B01, không đợi Phase 2.)
+- `deploy.yml` (chạy tay `workflow_dispatch` với input `env`): làm như `deploy.sh`; smoke fail thì tự đổi symlink về `previous` và restart.
+- Secret trong GitHub Environment `dev` / `qa` / `prod` (prod: required reviewer = user): `SSH_PRIVATE_KEY` (key **riêng cho CI**, không dùng `~/.ssh/pokepoke_vps`), `SSH_HOST`, `SSH_KNOWN_HOSTS`.
+- User `deploy` chỉ được `sudo` không mật khẩu đúng các lệnh cần (`/etc/sudoers.d/pokepoke-deploy`: `systemctl restart pokepoke-backend@*`, `ln`, `install` vào `/opt/pokepoke`). Học nguyên tắc quyền tối thiểu.
 
-### 2.7. D07: giám sát
+### 10.3. D08: giám sát
 
-- Uptime: UptimeRobot / Better Stack (free) ping `/health/ready` 5 phút / lần, báo qua email / Telegram.
+- Uptime: UptimeRobot / Better Stack (free) ping `/health/ready` của prod 5 phút / lần, báo qua email / Telegram.
 - journald `SystemMaxUse=200M`. Log có `requestId` để tra lỗi khi client báo.
-- Script cron: disk > 80%, swap dùng > 50%, cert sắp hết hạn → gửi Telegram bot.
+- Script cron: disk > 80%, swap dùng > 50%, cert sắp hết hạn, `System restart required` → gửi Telegram bot.
 
-### 2.8. D08 (tùy chọn): Docker
+### 10.4. D09: email (SMTP)
 
-Học Docker bằng cách đóng gói cùng stack (image `scratch` / `distroless` chỉ chứa binary Go, ~15 MB) + Compose có Caddy. So sánh RAM / độ phức tạp với systemd, rồi chọn giữ cách nào. Ghi lại lựa chọn vào decisions.
+- Tạo Gmail riêng cho project → bật 2-Step Verification → tạo App Password → `SMTP_*` (plan.md §10). Giới hạn ~500 email / ngày; người nhận thấy địa chỉ `@gmail.com`.
+- Kiểm tra VPS gửi được ra cổng 587: `curl -v telnet://smtp.gmail.com:587` (tường lửa chiều ra của nhà cung cấp có thể chặn; nếu chặn, mở ở trang quản lý).
+- Gửi thử tới Gmail / Outlook, kiểm tra không vào spam.
 
-## 3. Checklist bảo mật
+### 10.5. D10 (tùy chọn): Docker
 
-- [ ] SSH chỉ bằng key, không cho root login, fail2ban bật.
-- [ ] Chỉ mở 22 / 80 / 443 (`ss -tlnp`: backend chỉ listen `127.0.0.1`).
-- [ ] `unattended-upgrades` bật.
-- [ ] Secret chỉ ở `/etc/pokepoke/*.env` (600) / GitHub Environment secrets / password manager. Không commit, không ghi log.
-- [ ] Backend chạy bằng user `pokepoke` không có shell, systemd sandbox (`ProtectSystem=strict`...).
-- [ ] HTTPS hợp lệ (DuckDNS + Let's Encrypt); bật HSTS sau khi chắc chắn HTTPS ổn.
-- [ ] App Password Gmail chỉ nằm trong env file; Gmail của project bật 2-Step Verification.
-- [ ] Litestream chạy và **đã thử restore**.
+Đóng gói cùng stack (image `scratch` / `distroless` chỉ chứa binary Go, ~15 MB) + Compose có Caddy. Lưu ý: Docker publish cổng **bỏ qua `ufw`** → luôn publish vào `127.0.0.1`. So sánh RAM / độ phức tạp với systemd, rồi chọn giữ cách nào; ghi vào decisions.
+
+## 11. Checklist bảo mật
+
+- [x] SSH chỉ bằng key, không cho root login, fail2ban bật (D01).
+- [x] Chỉ mở 22 / 80 / 443 ở **cả** tường lửa nhà cung cấp và `ufw` (D01).
+- [x] `unattended-upgrades` bật (D01).
+- [ ] Backend chỉ listen `127.0.0.1` (`ss -tlnp`), chạy bằng user `pokepoke` không shell, systemd sandbox (D03).
+- [ ] Env file `/etc/pokepoke/*.env` root:root 600; không commit, không ghi log. Secret Phase 2 thêm vào password manager.
+- [ ] HTTPS hợp lệ cho 3 tên miền (D02); bật HSTS sau khi chắc chắn HTTPS ổn.
+- [ ] Backup prod có bản ngoài VPS và **đã thử restore** (D05).
+- [ ] (P2) App Password Gmail chỉ trong env file; Gmail của project bật 2-Step Verification.
