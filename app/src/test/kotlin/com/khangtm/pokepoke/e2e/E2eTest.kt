@@ -90,9 +90,16 @@ abstract class E2eTest {
     /** The requests with their methods, and the "server side" favourites of the signed-in user. */
     protected val backend: BackendServerRule get() = server
 
+    /**
+     * The notification permission is asked once, on the first Home after onboarding (T26): most scenarios are not about it,
+     * and the dialog would start an activity in the middle of them, so by default it counts as already asked.
+     */
+    protected open val pushPermissionAlreadyAsked: Boolean = true
+
     @Before
     fun setUpApp() {
         hilt.inject()
+        if (pushPermissionAlreadyAsked) runBlocking { keyValueStores.create("push").putBoolean("permission_asked", true) }
         setAppLocales("")
         goOnline()
         // Images never reach the network: every request fails at once with a 404.
@@ -145,6 +152,11 @@ abstract class E2eTest {
     /** Opens the app like the launcher (no [uri]) or like a deeplink / push (cold start). */
     protected fun launch(uri: String? = null) {
         val intent = Intent(context, MainActivity::class.java).apply { uri?.let { data = it.toUri() } }
+        scenario = ActivityScenario.launch(intent)
+    }
+
+    /** Opens the app with a ready-made [intent] (what a tap on a notification sends). */
+    protected fun launch(intent: Intent) {
         scenario = ActivityScenario.launch(intent)
     }
 

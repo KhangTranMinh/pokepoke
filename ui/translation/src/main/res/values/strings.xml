@@ -149,4 +149,10 @@
     <string name="error_invalid_google_token_message">Google sign-in couldn\'t be verified. Please try again.</string>
     <string name="error_account_conflict_title">Account conflict</string>
     <string name="error_account_conflict_message">There\'s a conflict with this account. Please try again or sign in another way.</string>
+
+    <!-- push_ -->
+    <string name="push_channel_name">Random Pokémon</string>
+    <string name="push_channel_description">A Pokémon picked at random, every few hours.</string>
+    <string name="push_random_pokemon_title">Pokémon of the moment</string>
+    <string name="push_random_pokemon_text">Meet %1$s! Tap to see its details.</string>
 </resources>

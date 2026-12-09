@@ -1,6 +1,7 @@
 package com.khangtm.pokepoke.feature.main.impl
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -14,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.khangtm.pokepoke.ui.designsystem.PokeTheme
 import com.khangtm.pokepoke.core.navigation.FakeNavigator
 import com.khangtm.pokepoke.core.navigation.NavRequest
+import com.khangtm.pokepoke.feature.main.api.ShellEffect
 import com.khangtm.pokepoke.ui.translation.R
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -103,5 +105,25 @@ class MainShellTest {
         setContent { PokeTheme { MainShell(FakeNavigator(listOf(HomeKey)), emptySet()) { Text(CONTENT_TEXT) } } }
 
         onNodeWithText(CONTENT_TEXT).assertIsDisplayed()
+    }
+
+    @Test
+    fun `effects are told whether the navigation bar is visible`() = runComposeUiTest {
+        val seen = mutableListOf<Boolean>()
+        val effect = object : ShellEffect {
+            @Composable
+            override fun Content(isNavigationBarVisible: Boolean) {
+                seen += isNavigationBarVisible
+            }
+        }
+        val navigator = FakeNavigator(listOf(FullScreenKey))
+        setContent {
+            PokeTheme { MainShell(navigator, testDestinations, setOf(effect)) { Text(CONTENT_TEXT) } }
+        }
+        runOnIdle { assertEquals(listOf(false), seen.distinct()) }
+
+        runOnIdle { navigator.execute(NavRequest.ResetTo(listOf(HomeKey))) }
+
+        runOnIdle { assertEquals(true, seen.last()) }
     }
 }

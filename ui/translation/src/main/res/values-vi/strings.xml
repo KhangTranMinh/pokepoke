@@ -149,4 +149,10 @@
     <string name="error_invalid_google_token_message">Không xác minh được đăng nhập Google. Vui lòng thử lại.</string>
     <string name="error_account_conflict_title">Xung đột tài khoản</string>
     <string name="error_account_conflict_message">Tài khoản này đang xung đột. Hãy thử lại hoặc đăng nhập bằng cách khác.</string>
+
+    <!-- push_ -->
+    <string name="push_channel_name">Pokémon ngẫu nhiên</string>
+    <string name="push_channel_description">Một Pokémon được chọn ngẫu nhiên, vài tiếng một lần.</string>
+    <string name="push_random_pokemon_title">Pokémon của lúc này</string>
+    <string name="push_random_pokemon_text">Gặp %1$s nào! Bấm để xem chi tiết.</string>
 </resources>

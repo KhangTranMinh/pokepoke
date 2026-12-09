@@ -1,0 +1,121 @@
+{
+  "project_info": {
+    "project_number": "477109968891",
+    "project_id": "pokepoke2026",
+    "storage_bucket": "pokepoke2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:477109968891:android:6f28159c44ce4bc826355e",
+        "android_client_info": {
+          "package_name": "com.khangtm.pokepoke.dev"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "477109968891-lsn93cgcm3608g56u0brv7v6fgaj9g6h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khangtm.pokepoke.dev",
+            "certificate_hash": "ae1040825fc5aa682395a7f4b63f28bc4d0ba8c1"
+          }
+        },
+        {
+          "client_id": "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDLi5LimvKNSIT7qXKpSw5DLVKCnBRjlq8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:477109968891:android:a2888a4fc232aa4c26355e",
+        "android_client_info": {
+          "package_name": "com.khangtm.pokepoke.qa"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "477109968891-hl3hbkgrig1smnrvem9tutrh6jg879nh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khangtm.pokepoke.qa",
+            "certificate_hash": "ae1040825fc5aa682395a7f4b63f28bc4d0ba8c1"
+          }
+        },
+        {
+          "client_id": "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDLi5LimvKNSIT7qXKpSw5DLVKCnBRjlq8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:477109968891:android:f01249442119387026355e",
+        "android_client_info": {
+          "package_name": "com.khangtm.pokepoke.stg"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "477109968891-c066v9e7ld6ntt2337d3u3pf62mv5ola.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khangtm.pokepoke.stg",
+            "certificate_hash": "ae1040825fc5aa682395a7f4b63f28bc4d0ba8c1"
+          }
+        },
+        {
+          "client_id": "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDLi5LimvKNSIT7qXKpSw5DLVKCnBRjlq8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

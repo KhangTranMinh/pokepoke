@@ -2,6 +2,8 @@ plugins {
     alias(pokepoke.plugins.pokepoke.android.application)
     alias(pokepoke.plugins.pokepoke.android.compose)
     alias(pokepoke.plugins.pokepoke.hilt)
+    // Đọc google-services.json theo flavor (app/src/prod/ trước, rồi app/) cho FCM (build.md §12.1).
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -43,6 +45,8 @@ dependencies {
     implementation(projects.feature.favourite.impl)
     implementation(projects.feature.profile.api)
     implementation(projects.feature.profile.impl)
+    implementation(projects.feature.push.api)
+    implementation(projects.feature.push.impl)
     // The debug tool belongs to the dev / qa / stg environments, never to prod (docs/design/build.md §4a, §5).
     "devImplementation"(projects.debugtool)
     "qaImplementation"(projects.debugtool)
@@ -58,6 +62,8 @@ dependencies {
     implementation(pokepoke.androidx.compose.material3.adaptive.navigation3)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    testImplementation(platform(libs.firebase.bom))
+    testImplementation(libs.firebase.messaging)
     testImplementation(pokepoke.junit)
     testImplementation(pokepoke.robolectric)
     testImplementation(pokepoke.androidx.test.junit)

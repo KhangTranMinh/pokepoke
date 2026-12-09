@@ -12,6 +12,7 @@ import com.khangtm.pokepoke.core.navigation.NavRequest
 import com.khangtm.pokepoke.core.navigation.Navigator
 import com.khangtm.pokepoke.core.navigation.TopLevelDestination
 import com.khangtm.pokepoke.feature.home.api.HomeNavKey
+import com.khangtm.pokepoke.feature.main.api.ShellEffect
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -22,6 +23,7 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var navigator: Navigator
     @Inject lateinit var deepLinkDispatcher: DeepLinkDispatcher
     @Inject lateinit var destinations: Set<@JvmSuppressWildcards TopLevelDestination>
+    @Inject lateinit var shellEffects: Set<@JvmSuppressWildcards ShellEffect>
     @Inject lateinit var installers: Set<@JvmSuppressWildcards EntryProviderInstaller>
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,7 +42,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContent {
-            PokePokeApp(navigator, destinations, installers, onFinish = ::finish)
+            PokePokeApp(navigator, destinations, shellEffects, installers, onFinish = ::finish)
         }
     }
 

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "702504399810",
+    "project_id": "pokepoke2026-prod",
+    "storage_bucket": "pokepoke2026-prod.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:702504399810:android:b4dada09372e4efd8d1c5b",
+        "android_client_info": {
+          "package_name": "com.khangtm.pokepoke"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "702504399810-1u5ge1mngkhv6paond3g25oo6s4s83lj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khangtm.pokepoke",
+            "certificate_hash": "d564d8dcf9c1f84cf59eefe3c98c072a7c957d77"
+          }
+        },
+        {
+          "client_id": "702504399810-migqersqv7ipiuv8hc9a6mhhp8ff9tkv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAIG-jvTQgMU3A4pPxgj3hV2euNkkFo968"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "702504399810-migqersqv7ipiuv8hc9a6mhhp8ff9tkv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

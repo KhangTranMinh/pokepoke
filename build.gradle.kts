@@ -10,4 +10,5 @@ plugins {
     alias(pokepoke.plugins.room) apply false
     alias(pokepoke.plugins.kover) apply false
     alias(pokepoke.plugins.roborazzi) apply false
+    alias(libs.plugins.google.services) apply false
 }

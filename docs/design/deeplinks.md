@@ -18,7 +18,7 @@
 
 - Manifest dùng placeholder `${DEEPLINK_SCHEME}` / `${DEEPLINK_HOST}`; `:app` cung cấp `DeepLinkConfig(setOf(BuildConfig.DEEPLINK_SCHEME), setOf(BuildConfig.DEEPLINK_HOST))`. Không hardcode scheme / host ở đâu khác (kể cả debugtool: chip mẫu dựng từ `DeepLinkConfig` inject qua Hilt).
 - Ví dụ trong tài liệu dùng giá trị prod (`pokepoke://`, `https://pokepoke.com`); test dùng `DeepLinkConfig` tự tạo, không phụ thuộc flavor.
-| Push notification | Notification chứa URI ở trên | Mở `MainActivity` với `data = uri` qua `DeepLinkIntentFactory`; đi chung đường deeplink |
+| Push notification (T26) | Tin FCM chỉ có `data` (không có URI): app dựng `<scheme của flavor>://pokemon/{pokemonId}` từ `DeepLinkConfig` | Mở `MainActivity` với `data = uri` qua `DeepLinkIntentFactory.pendingIntent(uri, requestCode = pokemonId)`; đi chung đường deeplink (chưa đăng nhập → Login → `[HomeNavKey, DetailsNavKey(id)]`, §3). Hợp đồng tin: backend `docs/api.md` §10; nội dung / channel: screens.md §1.2a |
 
 Manifest `MainActivity`:
 
