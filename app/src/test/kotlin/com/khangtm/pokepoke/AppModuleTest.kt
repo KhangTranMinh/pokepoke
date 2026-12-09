@@ -17,6 +17,14 @@ class AppModuleTest {
     }
 
     @Test
+    fun `google web client id is the flavor GOOGLE_WEB_CLIENT_ID`() {
+        val id = AppModule.provideGoogleWebClientId()
+
+        assertEquals(BuildConfig.GOOGLE_WEB_CLIENT_ID, id)
+        assertTrue(id.endsWith(".apps.googleusercontent.com"))
+    }
+
+    @Test
     fun `deep link config is the flavor scheme and host from BuildConfig`() {
         val config = AppModule.provideDeepLinkConfig()
 

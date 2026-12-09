@@ -7,7 +7,9 @@ import com.khangtm.pokepoke.core.navigation.NavRequest
 import com.khangtm.pokepoke.core.navigation.Navigator
 import com.khangtm.pokepoke.feature.auth.impl.domain.LoginOutcome
 import com.khangtm.pokepoke.feature.auth.impl.domain.LoginUseCase
+import com.khangtm.pokepoke.ui.common.UiMessage
 import com.khangtm.pokepoke.ui.common.toUiMessage
+import com.khangtm.pokepoke.ui.translation.R
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -35,32 +37,30 @@ internal class LoginViewModel @AssistedInject constructor(
 
     fun onAction(action: LoginUiAction) {
         when (action) {
-            is LoginUiAction.UsernameChanged ->
-                _uiState.update { it.copy(username = action.value, showInvalidCredentials = false) }
-            is LoginUiAction.PasswordChanged ->
-                _uiState.update { it.copy(password = action.value, showInvalidCredentials = false) }
-            LoginUiAction.TogglePasswordVisibility ->
-                _uiState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
-            LoginUiAction.Submit -> submit()
+            LoginUiAction.GoogleClicked -> _uiState.update { it.copy(isSubmitting = true) }
+            is LoginUiAction.GoogleTokenReceived -> submit(action.idToken)
+            LoginUiAction.GoogleCancelled -> _uiState.update { it.copy(isSubmitting = false) }
+            LoginUiAction.GoogleNoAccount -> showMessage(R.string.auth_no_google_account)
+            LoginUiAction.GoogleFailed -> showMessage(R.string.auth_google_failed)
             LoginUiAction.Close -> navigator.goBack()
             LoginUiAction.MessageShown -> _uiState.update { it.copy(message = null) }
         }
     }
 
-    private fun submit() {
-        val current = _uiState.value
-        if (!current.canSubmit) return
+    private fun showMessage(textRes: Int) =
+        _uiState.update { it.copy(isSubmitting = false, message = UiMessage(textRes)) }
+
+    private fun submit(idToken: String) {
         _uiState.update { it.copy(isSubmitting = true) }
         viewModelScope.launch {
-            when (val result = login(current.username, current.password)) {
+            when (val result = login(idToken)) {
                 is AppResult.Success -> when (result.value) {
                     is LoginOutcome.LoggedIn -> {
                         // Leave the login screen, then continue with what the user wanted to open.
                         navigator.goBack()
                         pending?.let(navigator::execute)
                     }
-                    LoginOutcome.InvalidCredentials ->
-                        _uiState.update { it.copy(isSubmitting = false, showInvalidCredentials = true) }
+                    LoginOutcome.InvalidGoogleToken -> showMessage(R.string.error_invalid_google_token_message)
                 }
                 is AppResult.Failure ->
                     _uiState.update { it.copy(isSubmitting = false, message = result.error.toUiMessage()) }

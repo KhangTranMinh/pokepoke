@@ -20,13 +20,7 @@ class LoginScreenshotTest {
     }
 
     @Test
-    fun empty() = capture("login_empty", LoginSamples.empty)
-
-    @Test
-    fun filled() = capture("login_filled", LoginSamples.filled)
-
-    @Test
-    fun invalidCredentials() = capture("login_invalid_credentials", LoginSamples.invalidCredentials)
+    fun idle() = capture("login_idle", LoginSamples.idle)
 
     @Test
     fun submitting() = capture("login_submitting", LoginSamples.submitting)

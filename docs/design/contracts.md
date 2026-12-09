@@ -154,7 +154,7 @@ fun interface HttpErrorCodeParser {
 
 Cài đặt (`internal`): OkHttpClient (connect 10s, read 15s, các interceptor từ `@AppInterceptors Set<Interceptor>`), `Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }`, Retrofit với `asConverterFactory("application/json".toMediaType())`, `@Multibinds @AppInterceptors abstract fun interceptors(): Set<Interceptor>`. Manifest khai báo `INTERNET`.
 
-Header chung (T25a): `:app` đóng góp `ClientHeadersInterceptor` (`@IntoSet @AppInterceptors`, `NetworkHeadersModule`) thêm `Accept-Language` (`en` / `vi`: ngôn ngữ app đang chọn qua `AppCompatDelegate`, theo hệ thống → ngôn ngữ máy, không phải `vi` thì `en`; đọc mỗi request) và `X-Device-Name` (`Build.MANUFACTURER` + `Build.MODEL`, chỉ ASCII in được, ≤ 64 ký tự, rỗng → `Android`). `Authorization` do `auth:impl` thêm (T25c).
+Header chung (T25a): `:app` đóng góp `ClientHeadersInterceptor` (`@IntoSet @AppInterceptors`, `NetworkHeadersModule`) thêm `Accept-Language` (`en` / `vi`: ngôn ngữ app đang chọn qua `AppCompatDelegate`, theo hệ thống → ngôn ngữ máy, không phải `vi` thì `en`; đọc mỗi request) và `X-Device-Name` (`Build.MANUFACTURER` + `Build.MODEL`, chỉ ASCII in được, ≤ 64 ký tự, rỗng → `Android`). `Authorization: Bearer` do `auth:impl` thêm (`BearerInterceptor`, §10, T25c).
 
 testFixtures: `createTestApiServiceFactory(baseUrl: String, interceptors: Set<Interceptor> = emptySet()): ApiServiceFactory` — `ApiServiceFactory` thật, cùng cấu hình Json / OkHttp / Retrofit với production, dùng trong test Repository của `:business:data` với `MockWebServer`: `testImplementation(testFixtures(projects.core.network))`.
 
@@ -587,7 +587,8 @@ package com.khangtm.pokepoke.feature.auth.api
 /** pending: request tiếp tục sau khi đăng nhập thành công; null → chỉ đóng màn login. */
 data class LoginNavKey(val pending: NavRequest? = null) : NavKey, FullScreen
 
-data class Session(val username: String, val loggedInAtEpochMillis: Long)
+/** Tài khoản đang đăng nhập (`User` của backend) và thời điểm máy này đăng nhập. Không chứa token. */
+data class Session(val userId: String, val email: String, val displayName: String, val loggedInAtEpochMillis: Long)
 
 sealed interface AuthState {
     data object LoggedOut : AuthState
@@ -598,41 +599,62 @@ sealed interface AuthState {
 fun interface ObserveAuthStateUseCase { operator fun invoke(): Flow<AppResult<AuthState>> }
 
 /**
- * Dùng bởi profile. Xóa session + gọi mọi SessionCleaner.
- * Xóa session trước; dù bước nào lỗi vẫn chạy hết các bước còn lại; trả Failure(lỗi đầu tiên) nếu có.
+ * Dùng bởi profile. Gọi `POST v1/auth/logout` (lỗi / offline bỏ qua), rồi xóa session + gọi mọi SessionCleaner.
+ * Xóa session trước; dù bước nào lỗi vẫn chạy hết các bước còn lại; trả Failure(lỗi đầu tiên) nếu có (lỗi của API logout không tính).
  */
 fun interface LogoutUseCase { suspend operator fun invoke(): AppResult<Unit> }
 
-/** Extension point: module khác đăng ký (Hilt @IntoSet) để dọn dữ liệu của user khi logout. */
+/** Extension point: module khác đăng ký (Hilt @IntoSet) để dọn dữ liệu của user khi logout (và khi backend trả 401). */
 fun interface SessionCleaner { suspend fun clear(): AppResult<Unit> }
 ```
 
-impl (`internal`):
+impl (`internal`, trừ phần Google ghi rõ bên dưới):
 
 ```kotlin
-internal interface AuthRepository {                  // SecureStorageFactory.create("auth"): token, username, logged_in_at
-    fun observeSession(): Flow<DataResult<Session?>>  // null = chưa login
-    suspend fun saveSession(token: String, session: Session): DataResult<Unit>
-    suspend fun clearSession(): DataResult<Unit>
+internal interface AuthRepository {                  // SecureStorageFactory.create("auth"): token, expires_at, user_id, email, display_name, logged_in_at
+    fun observeSession(): Flow<DataResult<Session?>>  // null = chưa login (thiếu bất kỳ khóa nào ngoài token / expires_at → null)
+    suspend fun loginWithGoogle(idToken: String): DataResult<Session>   // POST v1/auth/google → lưu → Session (loggedInAt = Clock)
+    suspend fun logout(): DataResult<Unit>            // POST v1/auth/logout (204); không đụng session cục bộ
+    suspend fun clearSession(): DataResult<Unit>      // xóa storage + cache token trong bộ nhớ
 }
 
-/** Kết quả nghiệp vụ (layers.md §3): nằm trong Success. Failure chỉ khi lỗi kỹ thuật (vd. ghi storage). */
+/** Kết quả nghiệp vụ (layers.md §3): nằm trong Success. Failure chỉ khi lỗi kỹ thuật (mạng, server, storage). */
 internal sealed interface LoginOutcome {
     data class LoggedIn(val session: Session) : LoginOutcome
-    data object InvalidCredentials : LoginOutcome
+    data object InvalidGoogleToken : LoginOutcome       // 401 invalid_google_token
 }
-internal fun interface LoginUseCase { suspend operator fun invoke(username: String, password: String): AppResult<LoginOutcome> }
-
-internal fun interface TokenGenerator { fun generate(): String }   // 32 byte SecureRandom → Base64 URL-safe không padding
+internal fun interface LoginUseCase { suspend operator fun invoke(idToken: String): AppResult<LoginOutcome> }
+/** Xóa session trên máy (không gọi API): session → từng SessionCleaner; dùng bởi logout và bởi 401. */
+internal fun interface ClearSessionLocallyUseCase { suspend operator fun invoke(): AppResult<Unit> }
 ```
 
-- `LoginUseCaseImpl` (giả lập server): `username.trim() == "admin" && password == "admin"` → `saveSession(tokenGenerator.generate(), Session("admin", clock()))` → `Success(LoggedIn(session))` / `Failure`; sai → `Success(InvalidCredentials)` (không ghi gì). Thời gian lấy từ `internal fun interface Clock { fun nowMillis(): Long }` để test được.
+- `AuthApi` (Retrofit, `internal`): `POST v1/auth/google {idToken}` → `LoginResult`, `POST v1/auth/logout` → `204`. DTO theo api.md §2 (`LoginResultDto(status, session?, user?)`).
+- `loginWithGoogle`: lỗi đi qua `toNetworkDataError(HttpErrorCodeParser)` (parser do `:business:data` bind, `auth:impl` chỉ inject interface của `:core:network`). `status != "authenticated"` (hoặc thiếu `session` / `user`) → `Network.Parse` → `AppError.Unknown` (api.md §8: Phase 2 có thể trả `mfa_required`). Thứ tự ghi: `token`, `expires_at`, `email`, `display_name`, `logged_in_at`, `user_id` (cuối cùng, để observer không thấy session nửa vời), rồi cập nhật cache token.
+- `LoginUseCaseImpl`: `Failure(Network.Http(401, "invalid_google_token"))` → `Success(InvalidGoogleToken)`; Failure khác → `Failure(e.toAppError())`; Success(session) → `Success(LoggedIn(session))`.
 - `ObserveAuthStateUseCaseImpl`: `observeSession().toAppResult().map { r -> r.map { it?.let(AuthState::LoggedIn) ?: AuthState.LoggedOut } }`.
-- `LogoutUseCaseImpl(repository, cleaners: Set<@JvmSuppressWildcards SessionCleaner>)`.
-- Interceptor priority 100: chỉ xét khi request có key `RequiresAuth`; `observeAuthState().first()`: `Success(LoggedIn)` → `Proceed`; `Success(LoggedOut)` hoặc `Failure` → redirect:
+- `ClearSessionLocallyUseCaseImpl(repository, cleaners: Set<@JvmSuppressWildcards SessionCleaner>)`: `clearSession()` trước, rồi từng cleaner; trả lỗi đầu tiên. `LogoutUseCaseImpl(repository, clearSessionLocally)`: `repository.logout()` (kết quả bỏ qua) rồi `clearSessionLocally()`.
+- **Bearer + 401** (`BearerInterceptor`, OkHttp, đóng góp `@IntoSet @AppInterceptors`): đọc token từ `SessionTokenCache` (singleton, bộ nhớ; nạp từ secure storage lần đầu cần, `loginWithGoogle` / `clearSession` cập nhật) và thêm `Authorization: Bearer <token>`. Request đánh dấu header nội bộ `X-Skip-Auth` (chỉ `POST v1/auth/google`) không mang token; header này bị bỏ trước khi gửi. Response `401` của request **có** token → `cache.clearIfCurrent(token)` (nhiều 401 cùng lúc chỉ xử lý một lần) rồi `@ApplicationScope.launch { ClearSessionLocallyUseCase() }` (không gọi API logout; `Lazy` để tránh vòng phụ thuộc OkHttpClient → interceptor → repository → API → OkHttpClient). Response `401` của request không có token: không làm gì. Màn đang mở giữ nguyên; thao tác cần login sau đó đi qua `AuthInterceptor` và hỏi login lại.
+- Interceptor điều hướng priority 100: chỉ xét khi request có key `RequiresAuth`; `observeAuthState().first()`: `Success(LoggedIn)` → `Proceed`; `Success(LoggedOut)` hoặc `Failure` → redirect:
   - `Push(k)`/`ReplaceTop(k)` → `Redirect(Push(LoginNavKey(pending = request)))`.
   - `ResetTo(keys)` có key `RequiresAuth` đầu tiên tại vị trí `i` → `Redirect(ResetTo(keys.take(i) + LoginNavKey(pending = request)))`.
 - Login thành công: `navigator.goBack()` (bỏ LoginNavKey) rồi `pending?.let(navigator::execute)`.
+- **Lấy Google ID token** (Credential Manager cần `Activity`, ViewModel không được biết `Context`): trong `auth:impl`, package `google`, **public** (phần còn lại của module `internal`) để e2e của `:app` thay bằng fake:
+
+```kotlin
+package com.khangtm.pokepoke.feature.auth.impl.google
+
+@Qualifier annotation class GoogleWebClientId          // :app cung cấp = BuildConfig.GOOGLE_WEB_CLIENT_ID (configs/env, build.md §4b)
+
+sealed interface GoogleIdTokenResult {
+    data class Token(val idToken: String) : GoogleIdTokenResult
+    data object Cancelled : GoogleIdTokenResult        // GetCredentialCancellationException
+    data object NoAccount : GoogleIdTokenResult        // NoCredentialException
+    data object Failed : GoogleIdTokenResult           // GetCredentialException khác, GoogleIdTokenParsingException, credential lạ
+}
+interface GoogleIdTokenSource { suspend fun request(activity: Activity): GoogleIdTokenResult }   // không ném lỗi
+```
+
+  Bản thật `CredentialManagerGoogleIdTokenSource(webClientId)`: `GetGoogleIdOption(serverClientId = webClientId, filterByAuthorizedAccounts = false)` → `CredentialManager.create(activity).getCredential(activity, request)` (mọi tài khoản Google trên máy được đề nghị, kể cả tài khoản chưa từng vào app). Hilt module công khai `GoogleIdTokenModule` (`@Provides @Singleton GoogleIdTokenSource`). `LoginRoute` lấy source bằng Hilt EntryPoint (`LoginEntryPoint`), gọi `request(LocalActivity.current)` khi nhận action `GoogleClicked` rồi đưa kết quả vào ViewModel bằng `GoogleTokenReceived(idToken)` / `GoogleCancelled` / `GoogleNoAccount` / `GoogleFailed` (screens.md §3). Test e2e thay `GoogleIdTokenModule` bằng module fake (`@TestInstallIn`).
 - testFixtures (`auth:api`): `FakeAuthSession` implement `ObserveAuthStateUseCase` + `LogoutUseCase`: `val state = MutableStateFlow<AppResult<AuthState>>(Success(LoggedOut))`, `var logoutResult: AppResult<Unit> = Success(Unit)`, `var logoutCount = 0`; logout thành công → `state = Success(LoggedOut)`.
 
 ## 11. `:feature:home:api`, `:feature:favourite:api`, `:feature:profile:api`, `:feature:details:api`
@@ -679,6 +701,6 @@ Không có type public (module giữ cho đúng quy ước api/impl). `main:impl
 | `Set<NavigationInterceptor>` | onboarding (0), auth (100) |
 | `Set<DeepLinkHandler>` | home, favourite, profile, details |
 | `Set<SessionCleaner>` | favourite |
-| `@AppInterceptors Set<Interceptor>` | debugtool (chỉ debug) |
+| `@AppInterceptors Set<Interceptor>` | `:app` (header chung, T25a), auth (`Authorization: Bearer`, T25c), debugtool (chỉ debug) |
 
 Mỗi set đều có `@Multibinds` ở module impl của core tương ứng để set rỗng vẫn hợp lệ.

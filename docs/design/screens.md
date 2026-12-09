@@ -114,29 +114,27 @@ Key: `LoginNavKey(pending)` (FullScreen).
 
 ```kotlin
 data class LoginUiState(
-    val username: String = "",
-    val password: String = "",
-    val isPasswordVisible: Boolean = false,
-    val isSubmitting: Boolean = false,
-    val showInvalidCredentials: Boolean = false,
+    val isSubmitting: Boolean = false,        // từ lúc bấm nút Google tới khi backend trả lời: nút hiện `loading`
     val message: UiMessage? = null,
-) { val canSubmit get() = username.isNotBlank() && password.isNotEmpty() && !isSubmitting }
+)
 
 sealed interface LoginUiAction {
-    data class UsernameChanged(val value: String) : LoginUiAction   // xóa showInvalidCredentials
-    data class PasswordChanged(val value: String) : LoginUiAction   // xóa showInvalidCredentials
-    data object TogglePasswordVisibility : LoginUiAction
-    data object Submit : LoginUiAction
-    data object Close : LoginUiAction                               // navigator.goBack()
+    data object GoogleClicked : LoginUiAction                        // isSubmitting = true; LoginRoute đi lấy Google ID token
+    data class GoogleTokenReceived(val idToken: String) : LoginUiAction   // gọi LoginUseCase(idToken)
+    data object GoogleCancelled : LoginUiAction                      // isSubmitting = false, không có message
+    data object GoogleNoAccount : LoginUiAction                      // message auth_no_google_account
+    data object GoogleFailed : LoginUiAction                         // message auth_google_failed
+    data object Close : LoginUiAction                                // navigator.goBack()
     data object MessageShown : LoginUiAction
 }
 ```
 
-- Layout: `PokeTopAppBar(title = "", onBack = Close, icon Close)`. Nội dung căn giữa, rộng tối đa `maxContentWidth`: icon Pokeball 72.dp, `auth_title` "Sign in"/"Đăng nhập" (headlineMedium), `auth_subtitle` "Sign in to save your favourite Pokémon." / "Đăng nhập để lưu Pokémon yêu thích." , `PokeTextField` username (`auth_username` Username/Tên đăng nhập, ImeAction.Next), password (`auth_password` Password/Mật khẩu, isPassword, ImeAction.Done → Submit), lỗi `auth_invalid_credentials` "Incorrect username or password." / "Sai tên đăng nhập hoặc mật khẩu." (supportingText của password, isError cả 2 field), `PokePrimaryButton(auth_sign_in "Sign in"/"Đăng nhập", enabled = canSubmit, loading = isSubmitting)`.
-- Submit: `isSubmitting = true` → `login(username, password)` (`LoginUseCase`, contracts.md §10):
+- Layout: `PokeTopAppBar(title = "", onBack = Close, icon Close)`. Nội dung căn giữa, rộng tối đa `maxContentWidth`: icon Pokeball 72.dp, `auth_title` "Sign in"/"Đăng nhập" (headlineMedium), `auth_subtitle` "Sign in to save your favourite Pokémon." / "Đăng nhập để lưu Pokémon yêu thích.", `PokePrimaryButton(auth_continue_with_google "Continue with Google" / "Tiếp tục với Google", loading = isSubmitting)`. Không còn ô nhập (T25c).
+- Lấy Google ID token: ViewModel không biết `Context` / `Activity` (layers.md §5 luật 11) nên `LoginRoute` làm: nhận `GoogleClicked` (sau khi chuyển cho ViewModel) → `GoogleIdTokenSource.request(LocalActivity.current)` (lấy qua Hilt EntryPoint, contracts.md §10) → đưa `GoogleIdTokenResult` vào ViewModel bằng action tương ứng. Không có Activity → `GoogleFailed`.
+- Đăng nhập: `GoogleTokenReceived(idToken)` → `isSubmitting = true` → `login(idToken)` (`LoginUseCase`, contracts.md §10):
   - `Success(LoginOutcome.LoggedIn)` → `navigator.goBack()` rồi `pending?.let(navigator::execute)`.
-  - `Success(LoginOutcome.InvalidCredentials)` → `showInvalidCredentials = true`, `isSubmitting = false`.
-  - `Failure(e)` → `message = e.toUiMessage()`, `isSubmitting = false`.
+  - `Success(LoginOutcome.InvalidGoogleToken)` → `message = error_invalid_google_token_message`, `isSubmitting = false`.
+  - `Failure(e)` → `message = e.toUiMessage()` (vd. `429 rate_limited`, `409 account_conflict`, mất mạng), `isSubmitting = false`.
 - Màn có `SnackbarHost`.
 - Back hệ thống = Close.
 
@@ -330,7 +328,7 @@ sealed interface ProfileUiAction {
 - `auth == null` → nội dung phần tài khoản hiện `LoadingState` nhỏ (cao 72.dp).
 - `interface AppLocaleController { fun current(): AppLanguage; fun set(language: AppLanguage) }` (internal trong impl) — bản thật: `AppCompatDelegate.getApplicationLocales()` rỗng → SYSTEM, tag `en` → ENGLISH, `vi` → VIETNAMESE; `set` gọi `AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("" | "en" | "vi"))` trên main thread. Test dùng fake.
 - Layout: `PokeTopAppBar(profile_title "Me"/"Tôi")`, nội dung `LazyColumn` rộng tối đa `maxContentWidth`:
-  - LoggedIn: avatar tròn 72.dp nền `primaryContainer` chữ cái đầu username in hoa; username (titleLarge); `profile_logged_in_at` "Signed in %1$s" / "Đăng nhập lúc %1$s" (format `DateFormat.getDateTimeInstance(MEDIUM, SHORT, locale hiện tại)`).
+  - LoggedIn: avatar tròn 72.dp nền `primaryContainer` chữ cái đầu `displayName` in hoa; `displayName` (titleLarge); `email` (bodyLarge, onSurfaceVariant); `profile_logged_in_at` "Signed in %1$s" / "Đăng nhập lúc %1$s" (format `DateFormat.getDateTimeInstance(MEDIUM, SHORT, locale hiện tại)`).
   - LoggedOut: `EmptyState(icon Person, profile_login_title "You're not signed in" / "Bạn chưa đăng nhập", actionText profile_login_action Sign in/Đăng nhập)` (không chiếm hết màn).
   - `PokeListItem(leadingIcon Language, headline profile_language Language/Ngôn ngữ, supporting = tên ngôn ngữ hiện tại, onClick OpenLanguagePicker)`. Tên: `profile_language_system` "System default"/"Theo hệ thống", `profile_language_en` "English" (cả 2 ngôn ngữ), `profile_language_vi` "Tiếng Việt" (cả 2 ngôn ngữ).
   - `PokeListItem(leadingIcon Info, headline profile_version Version/Phiên bản, supporting = appVersion)`.

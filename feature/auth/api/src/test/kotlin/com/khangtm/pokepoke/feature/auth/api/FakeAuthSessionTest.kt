@@ -10,7 +10,7 @@ import org.junit.Test
 class FakeAuthSessionTest {
 
     private val session = FakeAuthSession()
-    private val loggedIn = AppResult.Success(AuthState.LoggedIn(Session("admin", 1L)))
+    private val loggedIn = AppResult.Success(AuthState.LoggedIn(Session("u1", "ash@example.com", "Ash", 1L)))
 
     @Test
     fun `starts logged out`() = runTest {

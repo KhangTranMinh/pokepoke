@@ -3,12 +3,7 @@ package com.khangtm.pokepoke.feature.auth.impl.presentation.login
 import com.khangtm.pokepoke.ui.common.UiMessage
 
 internal data class LoginUiState(
-    val username: String = "",
-    val password: String = "",
-    val isPasswordVisible: Boolean = false,
+    /** From the tap on the Google button until the backend answered (the button shows the loading indicator). */
     val isSubmitting: Boolean = false,
-    val showInvalidCredentials: Boolean = false,
     val message: UiMessage? = null,
-) {
-    val canSubmit: Boolean get() = username.isNotBlank() && password.isNotEmpty() && !isSubmitting
-}
+)

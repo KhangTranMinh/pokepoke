@@ -27,7 +27,7 @@ class AuthInterceptorTest {
         AuthInterceptor(ObserveAuthStateUseCase { flowOf(state) })
 
     private val loggedOut = AppResult.Success(AuthState.LoggedOut)
-    private val loggedIn = AppResult.Success(AuthState.LoggedIn(Session("admin", 1L)))
+    private val loggedIn = AppResult.Success(AuthState.LoggedIn(Session("u1", "ash@example.com", "Ash", 1L)))
 
     @Test
     fun `runs after the onboarding interceptor`() {

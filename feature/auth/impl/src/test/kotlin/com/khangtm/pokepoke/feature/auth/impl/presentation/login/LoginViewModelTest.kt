@@ -12,6 +12,7 @@ import com.khangtm.pokepoke.feature.auth.impl.domain.LoginOutcome
 import com.khangtm.pokepoke.feature.auth.impl.domain.LoginUseCase
 import com.khangtm.pokepoke.ui.common.UiText
 import com.khangtm.pokepoke.ui.translation.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -28,75 +29,41 @@ class LoginViewModelTest {
 
     private val pending = NavRequest.Push(TestNavKey(25))
     private val navigator = FakeNavigator(initialStack = listOf(TestNavKey(1), LoginNavKey(pending)))
-    private val calls = mutableListOf<Pair<String, String>>()
+    private val calls = mutableListOf<String>()
     private var result: AppResult<LoginOutcome> =
-        AppResult.Success(LoginOutcome.LoggedIn(Session("admin", 1L)))
-    private val login = LoginUseCase { username, password ->
-        calls += username to password
+        AppResult.Success(LoginOutcome.LoggedIn(Session("u1", "ash@example.com", "Ash", 1L)))
+    private val login = LoginUseCase { idToken ->
+        calls += idToken
         result
     }
 
     private fun viewModel(pending: NavRequest? = this.pending) = LoginViewModel(login, navigator, pending)
 
-    private fun LoginViewModel.fill(username: String = "admin", password: String = "admin") {
-        onAction(LoginUiAction.UsernameChanged(username))
-        onAction(LoginUiAction.PasswordChanged(password))
+    @Test
+    fun `starts idle without a message`() {
+        assertEquals(LoginUiState(), viewModel().uiState.value)
     }
 
     @Test
-    fun `starts empty and cannot submit`() {
-        val state = viewModel().uiState.value
-
-        assertEquals(LoginUiState(), state)
-        assertFalse(state.canSubmit)
-    }
-
-    @Test
-    fun `can submit needs a non-blank username and a password`() {
+    fun `tapping Google shows the loading state without signing in yet`() {
         val viewModel = viewModel()
 
-        viewModel.onAction(LoginUiAction.UsernameChanged("   "))
-        viewModel.onAction(LoginUiAction.PasswordChanged("x"))
-        assertFalse(viewModel.uiState.value.canSubmit)
+        viewModel.onAction(LoginUiAction.GoogleClicked)
 
-        viewModel.onAction(LoginUiAction.UsernameChanged("admin"))
-        assertTrue(viewModel.uiState.value.canSubmit)
-
-        viewModel.onAction(LoginUiAction.PasswordChanged(""))
-        assertFalse(viewModel.uiState.value.canSubmit)
-    }
-
-    @Test
-    fun `toggle password visibility flips the flag`() {
-        val viewModel = viewModel()
-
-        viewModel.onAction(LoginUiAction.TogglePasswordVisibility)
-        assertTrue(viewModel.uiState.value.isPasswordVisible)
-        viewModel.onAction(LoginUiAction.TogglePasswordVisibility)
-        assertFalse(viewModel.uiState.value.isPasswordVisible)
-    }
-
-    @Test
-    fun `submit without valid input does nothing`() = runTest(mainDispatcher.testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onAction(LoginUiAction.Submit)
-        advanceUntilIdle()
-
+        assertTrue(viewModel.uiState.value.isSubmitting)
         assertTrue(calls.isEmpty())
-        assertFalse(viewModel.uiState.value.isSubmitting)
     }
 
     @Test
-    fun `logged in goes back then runs the pending request`() = runTest(mainDispatcher.testDispatcher) {
+    fun `a received token signs in, goes back, then runs the pending request`() = runTest(mainDispatcher.testDispatcher) {
         val viewModel = viewModel()
-        viewModel.fill()
+        viewModel.onAction(LoginUiAction.GoogleClicked)
 
-        viewModel.onAction(LoginUiAction.Submit)
+        viewModel.onAction(LoginUiAction.GoogleTokenReceived("g-token"))
         assertTrue(viewModel.uiState.value.isSubmitting)
         advanceUntilIdle()
 
-        assertEquals(listOf("admin" to "admin"), calls)
+        assertEquals(listOf("g-token"), calls)
         assertEquals(1, navigator.backCount)
         assertEquals(listOf<NavRequest>(pending), navigator.requests)
         assertEquals(listOf(TestNavKey(1), TestNavKey(25)), navigator.backStack.toList())
@@ -105,9 +72,8 @@ class LoginViewModelTest {
     @Test
     fun `logged in without a pending request only goes back`() = runTest(mainDispatcher.testDispatcher) {
         val viewModel = viewModel(pending = null)
-        viewModel.fill()
 
-        viewModel.onAction(LoginUiAction.Submit)
+        viewModel.onAction(LoginUiAction.GoogleTokenReceived("g-token"))
         advanceUntilIdle()
 
         assertEquals(1, navigator.backCount)
@@ -115,63 +81,46 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun `the typed username is passed as it is, the use case trims it`() = runTest(mainDispatcher.testDispatcher) {
-        val viewModel = viewModel()
-        viewModel.fill(username = " admin ")
+    fun `the loading state lasts until the backend answers`() = runTest(mainDispatcher.testDispatcher) {
+        val gate = CompletableDeferred<AppResult<LoginOutcome>>()
+        val slow = LoginUseCase { gate.await() }
+        val viewModel = LoginViewModel(slow, navigator, pending)
 
-        viewModel.onAction(LoginUiAction.Submit)
+        viewModel.onAction(LoginUiAction.GoogleTokenReceived("g"))
         advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isSubmitting)
+        assertEquals(0, navigator.backCount)
 
-        assertEquals(listOf(" admin " to "admin"), calls)
+        gate.complete(result)
+        advanceUntilIdle()
+        assertEquals(1, navigator.backCount)
     }
 
     @Test
-    fun `invalid credentials show the error and stop submitting`() = runTest(mainDispatcher.testDispatcher) {
-        result = AppResult.Success(LoginOutcome.InvalidCredentials)
+    fun `an invalid Google token shows the message and stops loading`() = runTest(mainDispatcher.testDispatcher) {
+        result = AppResult.Success(LoginOutcome.InvalidGoogleToken)
         val viewModel = viewModel()
-        viewModel.fill(password = "wrong")
 
-        viewModel.onAction(LoginUiAction.Submit)
+        viewModel.onAction(LoginUiAction.GoogleTokenReceived("bad"))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertTrue(state.showInvalidCredentials)
         assertFalse(state.isSubmitting)
-        assertNull(state.message)
+        assertEquals(UiText.Res(R.string.error_invalid_google_token_message), state.message?.text)
         assertEquals(0, navigator.backCount)
         assertTrue(navigator.requests.isEmpty())
     }
 
     @Test
-    fun `editing a field clears the invalid credentials error`() = runTest(mainDispatcher.testDispatcher) {
-        result = AppResult.Success(LoginOutcome.InvalidCredentials)
-        val viewModel = viewModel()
-        viewModel.fill(password = "wrong")
-        viewModel.onAction(LoginUiAction.Submit)
-        advanceUntilIdle()
-
-        viewModel.onAction(LoginUiAction.PasswordChanged("admin"))
-        assertFalse(viewModel.uiState.value.showInvalidCredentials)
-
-        viewModel.onAction(LoginUiAction.Submit)
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.showInvalidCredentials)
-        viewModel.onAction(LoginUiAction.UsernameChanged("admin2"))
-        assertFalse(viewModel.uiState.value.showInvalidCredentials)
-    }
-
-    @Test
-    fun `failure shows a message and the message can be dismissed`() = runTest(mainDispatcher.testDispatcher) {
+    fun `failure shows the error message and the message can be dismissed`() = runTest(mainDispatcher.testDispatcher) {
         result = AppResult.Failure(AppError.Unknown(IllegalStateException("disk full")))
         val viewModel = viewModel()
-        viewModel.fill()
 
-        viewModel.onAction(LoginUiAction.Submit)
+        viewModel.onAction(LoginUiAction.GoogleTokenReceived("g"))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertFalse(state.isSubmitting)
-        assertFalse(state.showInvalidCredentials)
         assertEquals(UiText.Res(R.string.ui_error_unknown_message), state.message?.text)
         assertEquals(0, navigator.backCount)
 
@@ -180,19 +129,40 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun `submitting twice only logs in once`() = runTest(mainDispatcher.testDispatcher) {
+    fun `cancelling the Google sheet stops loading without a message`() {
         val viewModel = viewModel()
-        viewModel.fill()
+        viewModel.onAction(LoginUiAction.GoogleClicked)
 
-        viewModel.onAction(LoginUiAction.Submit)
-        viewModel.onAction(LoginUiAction.Submit)
-        advanceUntilIdle()
+        viewModel.onAction(LoginUiAction.GoogleCancelled)
 
-        assertEquals(1, calls.size)
+        assertEquals(LoginUiState(), viewModel.uiState.value)
     }
 
     @Test
-    fun `close goes back without logging in`() {
+    fun `no Google account shows its message and stops loading`() {
+        val viewModel = viewModel()
+        viewModel.onAction(LoginUiAction.GoogleClicked)
+
+        viewModel.onAction(LoginUiAction.GoogleNoAccount)
+
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertEquals(UiText.Res(R.string.auth_no_google_account), viewModel.uiState.value.message?.text)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun `a Credential Manager failure shows its message and stops loading`() {
+        val viewModel = viewModel()
+        viewModel.onAction(LoginUiAction.GoogleClicked)
+
+        viewModel.onAction(LoginUiAction.GoogleFailed)
+
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertEquals(UiText.Res(R.string.auth_google_failed), viewModel.uiState.value.message?.text)
+    }
+
+    @Test
+    fun `close goes back without signing in`() {
         val viewModel = viewModel()
 
         viewModel.onAction(LoginUiAction.Close)

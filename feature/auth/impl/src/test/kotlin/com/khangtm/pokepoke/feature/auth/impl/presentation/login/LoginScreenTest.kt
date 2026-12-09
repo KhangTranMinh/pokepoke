@@ -3,17 +3,13 @@ package com.khangtm.pokepoke.feature.auth.impl.presentation.login
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.test.core.app.ApplicationProvider
 import com.khangtm.pokepoke.ui.common.UiMessage
@@ -40,72 +36,36 @@ class LoginScreenTest {
         PokeTheme { LoginScreen(state, onAction = { actions += it }, snackbarHostState = SnackbarHostState()) }
     }
 
-    private fun ComposeUiTest.signInButton() =
-        onNode(hasText(string(R.string.auth_sign_in)) and hasClickAction())
+    private fun ComposeUiTest.googleButton() =
+        onNode(hasText(string(R.string.auth_continue_with_google)) and hasClickAction())
 
     @Test
-    fun `empty state shows the texts and a disabled Sign in button`() = runComposeUiTest {
-        show(LoginSamples.empty)
+    fun `idle state shows the texts and the Google button`() = runComposeUiTest {
+        show(LoginSamples.idle)
 
+        onNodeWithText(string(R.string.auth_title)).assertIsDisplayed()
         onNodeWithText(string(R.string.auth_subtitle)).assertIsDisplayed()
-        onNodeWithText(string(R.string.auth_username)).assertIsDisplayed()
-        onNodeWithText(string(R.string.auth_password)).assertIsDisplayed()
-        onAllNodesWithText(string(R.string.auth_sign_in)).assertCountEquals(2) // title + button
-        signInButton().assertIsDisplayed().assertIsNotEnabled()
+        googleButton().assertIsDisplayed().assertIsEnabled()
     }
 
     @Test
-    fun `filled state enables Sign in and click sends Submit`() = runComposeUiTest {
+    fun `click on the Google button sends GoogleClicked`() = runComposeUiTest {
         val actions = mutableListOf<LoginUiAction>()
-        show(LoginSamples.filled, actions)
+        show(LoginSamples.idle, actions)
 
-        signInButton().assertIsEnabled().performClick()
+        googleButton().performClick()
 
-        assertEquals(listOf<LoginUiAction>(LoginUiAction.Submit), actions)
+        assertEquals(listOf<LoginUiAction>(LoginUiAction.GoogleClicked), actions)
     }
 
     @Test
-    fun `typing sends the changed values`() = runComposeUiTest {
+    fun `the close button sends Close`() = runComposeUiTest {
         val actions = mutableListOf<LoginUiAction>()
-        show(LoginSamples.empty, actions)
+        show(LoginSamples.idle, actions)
 
-        onNodeWithText(string(R.string.auth_username)).performTextInput("a")
-        onNodeWithText(string(R.string.auth_password)).performTextInput("b")
-
-        assertEquals(LoginUiAction.UsernameChanged("a"), actions.first())
-        assertEquals(LoginUiAction.PasswordChanged("b"), actions.last())
-    }
-
-    @Test
-    fun `invalid credentials error is shown`() = runComposeUiTest {
-        show(LoginSamples.invalidCredentials)
-
-        onNodeWithText(string(R.string.auth_invalid_credentials)).assertIsDisplayed()
-    }
-
-    @Test
-    fun `no error text before a failed attempt`() = runComposeUiTest {
-        show(LoginSamples.filled)
-
-        onNodeWithText(string(R.string.auth_invalid_credentials)).assertDoesNotExist()
-    }
-
-    @Test
-    fun `password toggle and close send their actions`() = runComposeUiTest {
-        val actions = mutableListOf<LoginUiAction>()
-        show(LoginSamples.filled, actions)
-
-        onNodeWithContentDescription(string(R.string.designsystem_show_password)).performClick()
         onNodeWithContentDescription(string(R.string.auth_close)).performClick()
 
-        assertEquals(listOf(LoginUiAction.TogglePasswordVisibility, LoginUiAction.Close), actions)
-    }
-
-    @Test
-    fun `visible password shows the hide toggle`() = runComposeUiTest {
-        show(LoginSamples.passwordVisible)
-
-        onNodeWithContentDescription(string(R.string.designsystem_hide_password)).assertIsDisplayed()
+        assertEquals(listOf<LoginUiAction>(LoginUiAction.Close), actions)
     }
 
     @Test
@@ -122,7 +82,7 @@ class LoginScreenTest {
     @Test
     fun `a message is shown as a snackbar and reported as shown`() = runComposeUiTest {
         val actions = mutableListOf<LoginUiAction>()
-        show(LoginSamples.filled.copy(message = UiMessage(R.string.ui_error_unknown_message)), actions)
+        show(LoginSamples.idle.copy(message = UiMessage(R.string.ui_error_unknown_message)), actions)
 
         onNodeWithText(string(R.string.ui_error_unknown_message)).assertIsDisplayed()
         mainClock.advanceTimeBy(10_000)
@@ -133,6 +93,6 @@ class LoginScreenTest {
 
     @Test
     fun `previews provide every sample state`() {
-        assertEquals(5, LoginStateProvider().values.toList().size)
+        assertEquals(2, LoginStateProvider().values.toList().size)
     }
 }

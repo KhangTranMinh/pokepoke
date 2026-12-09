@@ -63,7 +63,8 @@ class ProfileScreenTest {
         show(ProfileSamples.loggedIn, actions)
 
         onNodeWithText("A").assertIsDisplayed()
-        onNodeWithText("admin").assertIsDisplayed()
+        onNodeWithText("Ash Ketchum").assertIsDisplayed()
+        onNodeWithText("ash@example.com").assertIsDisplayed()
         onNodeWithText(string(R.string.profile_logout)).performClick()
 
         assertEquals(listOf<ProfileUiAction>(ProfileUiAction.Logout), actions)

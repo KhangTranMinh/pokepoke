@@ -65,7 +65,7 @@ class AppE2eTest : E2eTest() {
         waitForText("Bulbasaur")
 
         text("Bulbasaur").performClick()
-        waitForText(string(R.string.auth_username))
+        waitForText(string(R.string.auth_continue_with_google))
         assertTrue(backStack().last() is LoginNavKey)
 
         signIn()
@@ -83,7 +83,7 @@ class AppE2eTest : E2eTest() {
         assertTrue(backStack().single() is OnboardingNavKey)
         text(string(R.string.onboarding_skip)).performClick()
 
-        waitForText(string(R.string.auth_username))
+        waitForText(string(R.string.auth_continue_with_google))
         assertTrue(backStack().last() is LoginNavKey)
         signIn()
 
@@ -143,12 +143,13 @@ class AppE2eTest : E2eTest() {
         assertEquals(listOf(FavouriteNavKey), backStack())
 
         tab(R.string.profile_tab).performClick()
-        waitForText(string(R.string.profile_logout))
-        text(string(R.string.profile_logout)).performClick()
+        waitForText(string(R.string.profile_language)) // the Me list is up; "Sign out" may be below the fold
+        scrollToText(string(R.string.profile_logout)).performClick()
         // The confirm dialog repeats the label; the dialog button is the last one.
         waitForText(string(R.string.profile_logout_confirm_title))
         compose.onAllNodesWithText(string(R.string.profile_logout)).onLast().performClick()
         waitForText(string(R.string.profile_login_title))
+        waitForLogoutToFinish()
 
         tab(R.string.favourite_tab).performClick()
         waitForText(string(R.string.favourite_login_title))

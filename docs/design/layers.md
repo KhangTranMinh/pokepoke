@@ -13,7 +13,7 @@ Screen ──UiAction──▶ ViewModel ──▶ UseCase ──▶ Repository 
 |---|---|---|---|---|
 | **Data source** | Retrofit `XxxApi`, Room `XxxDao`, `KeyValueStore`, `SecureStorage` (core) | — | DTO / entity / giá trị thô | **được ném** |
 | **Repository** | interface ở `:business:domain`, cài đặt `internal` ở `:business:data`; hoặc `feature:*:impl/data/` (dữ liệu riêng của onboarding, auth) | data source, `NetworkMonitor`, `@IoDispatcher` | `DataResult<T>` / `Flow<DataResult<T>>` | không ném: mọi lời gọi data source bọc `dataResultOf` / `asDataResult` |
-| **UseCase** | `:business:domain` (interface public, `Impl` internal); `feature:*:api` (public) hoặc `feature:*:impl/domain/` (internal, chỉ ghép use case cho riêng màn hình / dữ liệu riêng của feature) | Repository, UseCase khác, `NetworkMonitor`, `AppInfo`, wrapper platform không ném lỗi (vd. `AppLocaleController`), tiện ích thuần (`TokenGenerator`, `Clock`) | `AppResult<T>` / `Flow<AppResult<T>>` | không ném, không `try` |
+| **UseCase** | `:business:domain` (interface public, `Impl` internal); `feature:*:api` (public) hoặc `feature:*:impl/domain/` (internal, chỉ ghép use case cho riêng màn hình / dữ liệu riêng của feature) | Repository, UseCase khác, `NetworkMonitor`, `AppInfo`, wrapper platform không ném lỗi (vd. `AppLocaleController`), tiện ích thuần (`Clock`) | `AppResult<T>` / `Flow<AppResult<T>>` | không ném, không `try` |
 | **ViewModel** | `feature:*:impl/presentation/` | **chỉ** UseCase, `Navigator`, tham số `@Assisted` — **không** `Context` / `Resources` / `Application` | `StateFlow<UiState>`; text trong UiState là `UiText` / `UiMessage` (designsystem.md §2), resolve ở Compose | không ném, không `try` |
 | **Navigation glue** (interceptor, `DeepLinkHandler`, `EntryProviderInstaller`) | `feature:*:impl/navigation/` | UseCase, `Navigator` | theo contract core | không `try` |
 
@@ -85,17 +85,17 @@ Network dùng `Throwable.toNetworkDataError(parser)` (`core:network`; `parser` =
 
 Định nghĩa:
 
-- **`Success`** = lời gọi **có câu trả lời** — kể cả khi câu trả lời là "sai mật khẩu" hay "không tìm thấy".
+- **`Success`** = lời gọi **có câu trả lời** — kể cả khi câu trả lời là "Google token bị từ chối" hay "không tìm thấy".
 - **`Failure`** = **không có câu trả lời** vì sự cố kỹ thuật (mạng, storage, server, dữ liệu được yêu cầu không tồn tại).
 
 Kết quả nghiệp vụ mà UI hiển thị như một trạng thái bình thường là **giá trị trong `Success`**, có kiểu riêng:
 
 - Tên kiểu `XxxOutcome`, dạng `sealed interface`, mỗi trường hợp là một `data class` / `data object` mang đủ dữ liệu của nó.
-- **Cấm** dùng các từ `Success`, `Failure`, `Error`, `Ok` trong tên trường hợp (tránh `Success(LoginOutcome.SUCCESS)`). Đặt theo nghĩa nghiệp vụ: `LoggedIn`, `InvalidCredentials`, `Found`, `NotFound`.
+- **Cấm** dùng các từ `Success`, `Failure`, `Error`, `Ok` trong tên trường hợp (tránh `Success(LoginOutcome.SUCCESS)`). Đặt theo nghĩa nghiệp vụ: `LoggedIn`, `InvalidGoogleToken`, `Found`, `NotFound`.
 
 | Tình huống | Trả về |
 |---|---|
-| Sai mật khẩu | `Success(LoginOutcome.InvalidCredentials)` |
+| Backend từ chối Google ID token (`401 invalid_google_token`) | `Success(LoginOutcome.InvalidGoogleToken)` |
 | Đăng nhập đúng | `Success(LoginOutcome.LoggedIn(session))` |
 | Search không có kết quả (API trả `items` rỗng, 404, hoặc `400 invalid_parameter` vì query backend không nhận) | `Success(SearchOutcome.NotFound)` |
 | Search offline và cache không có | `Failure(NoConnection)` — không biết Pokémon có tồn tại hay không |
@@ -109,7 +109,7 @@ ViewModel xử lý hai tầng, đọc tự nhiên:
 when (result) {
     is AppResult.Success -> when (val outcome = result.value) {
         is LoginOutcome.LoggedIn -> navigateNext()
-        LoginOutcome.InvalidCredentials -> showInvalidCredentials()
+        LoginOutcome.InvalidGoogleToken -> showInvalidGoogleToken()
     }
     is AppResult.Failure -> showError(result.error)
 }

@@ -4,6 +4,9 @@ import com.khangtm.pokepoke.core.common.DataError
 import com.khangtm.pokepoke.core.common.DataResult
 import com.khangtm.pokepoke.core.common.asDataResult
 import com.khangtm.pokepoke.core.common.dataResultOf
+import com.khangtm.pokepoke.core.common.flatMap
+import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
+import com.khangtm.pokepoke.core.network.toNetworkDataError
 import com.khangtm.pokepoke.core.securestorage.api.SecureStorageFactory
 import com.khangtm.pokepoke.feature.auth.api.Session
 import javax.inject.Inject
@@ -11,44 +14,89 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** Owns the signed-in session, kept in encrypted storage (docs/design/contracts.md §10). */
+/** Owns the signed-in session: the backend calls and the copy kept in encrypted storage (docs/design/contracts.md §10). */
 internal interface AuthRepository {
     /** Emits `null` while nobody is signed in. */
     fun observeSession(): Flow<DataResult<Session?>>
 
-    suspend fun saveSession(token: String, session: Session): DataResult<Unit>
+    /** `POST v1/auth/google`, then stores the token and the user. `status` other than `authenticated` is `Network.Parse`. */
+    suspend fun loginWithGoogle(idToken: String): DataResult<Session>
 
+    /** `POST v1/auth/logout` with the current token. The local session is not touched. */
+    suspend fun logout(): DataResult<Unit>
+
+    /** Removes the session from the storage and the memory cache. */
     suspend fun clearSession(): DataResult<Unit>
 }
 
 internal class AuthRepositoryImpl @Inject constructor(
     storeFactory: SecureStorageFactory,
+    private val api: AuthApi,
+    private val tokenCache: SessionTokenCache,
+    private val errorCodeParser: HttpErrorCodeParser,
+    private val clock: Clock,
 ) : AuthRepository {
 
     private val store = storeFactory.create(STORE_NAME)
 
-    /** A session exists only when both fields are present (and the time is a number); anything else is "signed out". */
+    /** A session exists only when every field is present (and the time is a number); anything else is "signed out". */
     override fun observeSession(): Flow<DataResult<Session?>> =
-        combine(store.observe(KEY_USERNAME), store.observe(KEY_LOGGED_IN_AT)) { username, loggedInAt ->
+        combine(
+            store.observe(KEY_USER_ID),
+            store.observe(KEY_EMAIL),
+            store.observe(KEY_DISPLAY_NAME),
+            store.observe(KEY_LOGGED_IN_AT),
+        ) { userId, email, displayName, loggedInAt ->
             val time = loggedInAt?.toLongOrNull()
-            if (username != null && time != null) Session(username, time) else null
+            if (userId != null && email != null && displayName != null && time != null) {
+                Session(userId, email, displayName, time)
+            } else {
+                null
+            }
         }.distinctUntilChanged().asDataResult { DataError.Local.Read(it) }
 
-    /** The username is written last, so observers never see a half-written session. */
-    override suspend fun saveSession(token: String, session: Session): DataResult<Unit> =
+    override suspend fun loginWithGoogle(idToken: String): DataResult<Session> =
+        dataResultOf({ it.toNetworkDataError(errorCodeParser) }) {
+            val result = api.loginWithGoogle(GoogleLoginRequestDto(idToken))
+            require(result.status == STATUS_AUTHENTICATED) { "Unsupported login status: ${result.status}" }
+            val backendSession = requireNotNull(result.session) { "authenticated without a session" }
+            val user = requireNotNull(result.user) { "authenticated without a user" }
+            LoginData(backendSession.token, backendSession.expiresAt, Session(user.id, user.email, user.displayName, clock.nowMillis()))
+        }.flatMap { save(it) }
+
+    /** The user id is written last, so observers never see a half-written session. */
+    private suspend fun save(data: LoginData): DataResult<Session> =
         dataResultOf({ DataError.Local.Write(it) }) {
+            val (token, expiresAt, session) = data
             store.put(KEY_TOKEN, token)
+            store.put(KEY_EXPIRES_AT, expiresAt)
+            store.put(KEY_EMAIL, session.email)
+            store.put(KEY_DISPLAY_NAME, session.displayName)
             store.put(KEY_LOGGED_IN_AT, session.loggedInAtEpochMillis.toString())
-            store.put(KEY_USERNAME, session.username)
+            store.put(KEY_USER_ID, session.userId)
+            tokenCache.set(token)
+            session
         }
 
+    override suspend fun logout(): DataResult<Unit> =
+        dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { api.logout() }
+
     override suspend fun clearSession(): DataResult<Unit> =
-        dataResultOf({ DataError.Local.Write(it) }) { store.clear() }
+        dataResultOf({ DataError.Local.Write(it) }) {
+            tokenCache.set(null)
+            store.clear()
+        }
+
+    private data class LoginData(val token: String, val expiresAt: String, val session: Session)
 
     internal companion object {
         const val STORE_NAME = "auth"
         const val KEY_TOKEN = "token"
-        const val KEY_USERNAME = "username"
+        const val KEY_EXPIRES_AT = "expires_at"
+        const val KEY_USER_ID = "user_id"
+        const val KEY_EMAIL = "email"
+        const val KEY_DISPLAY_NAME = "display_name"
         const val KEY_LOGGED_IN_AT = "logged_in_at"
+        const val STATUS_AUTHENTICATED = "authenticated"
     }
 }
