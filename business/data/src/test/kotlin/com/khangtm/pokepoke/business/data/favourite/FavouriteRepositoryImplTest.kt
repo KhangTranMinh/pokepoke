@@ -329,6 +329,26 @@ class FavouriteRepositoryImplTest {
     }
 
     @Test
+    fun `a refresh after the logout does not share the refresh of the old session and loads the new list`() = runTest {
+        // Old session: its refresh is still waiting for the server when the user logs out and signs in again.
+        server.enqueue(
+            MockResponse.Builder().code(200).body("""{"items":[]}""")
+                .headersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+        respond(200, PokemonJsonSamples.text("backend_favourites.json"))
+
+        val oldRefresh = async { repository.refresh() }
+        val clear = async { repository.clear() }
+        val newRefresh = async { repository.refresh() }
+        oldRefresh.await()
+        clear.await()
+
+        assertEquals(DataResult.Success(Unit), newRefresh.await())
+        assertEquals(2, server.requestCount)
+        assertEquals(listOf(25, 1), ids())
+    }
+
+    @Test
     fun `a refresh waiting behind a change when the user logs out cannot bring the list back`() = runTest {
         // A slow PUT holds the lock; the refresh and then the logout queue up behind it, and the logout has the last word.
         server.enqueue(
