@@ -115,7 +115,7 @@ Package `com.khangtm.pokepoke.ui.common` (trước T15d: `:core:ui` / `core.ui`)
 | `UiText.asString()` | `@Composable fun UiText.asString(): String` | Chỗ **duy nhất** resolve (`stringResource`); Screen gọi rồi truyền `String` cho component |
 | `UiMessage` | `data class UiMessage(val text: UiText, val id: Long = System.nanoTime())` + constructor phụ `UiMessage(@StringRes textRes: Int, args: List<Any> = emptyList())` = `UiMessage(UiText.Res(textRes, args))` | sự kiện một lần trong UiState |
 | `MessageEffect` | `(message: UiMessage?, snackbarHostState: SnackbarHostState, onShown: () -> Unit)` | `LaunchedEffect(message?.id)`: show snackbar (`message.text.asString()`) rồi gọi `onShown` |
-| `AppError.titleText()` / `messageText()` | extension trả `UiText` | `titleText()` = `Res(title)`; `messageText()` = `Server` có `serverMessage` → `Raw(serverMessage)`, còn lại `Res(message, args)` (bảng dưới; `Server` truyền `code` làm arg). Thay `titleRes()` / `messageRes()` (giữ hai hàm này `internal`) |
+| `AppError.titleText()` / `messageText()` | extension trả `UiText` | `titleText()` = `Res(title)`; `messageText()` = `Res(message, args)` (bảng dưới; `Server` không có `errorCode` biết trước truyền `code` làm arg). `Server` có `errorCode` đã biết (`rate_limited`, `upstream_unavailable`, `not_ready`, `internal_error`, `unauthorized`, `favourite_limit_reached`, `invalid_google_token`, `account_conflict`) dùng title / message riêng `error_<code>_title` / `error_<code>_message` (en + vi, không tham số); code lạ / null → text `Server` chung. Không bao giờ hiện `message` của server. Thay `titleRes()` / `messageRes()` (giữ hai hàm này `internal`) |
 | `AppError.toUiMessage()` | `fun AppError.toUiMessage(): UiMessage` | `UiMessage(messageText())` |
 | `LoadState<T>` | `sealed interface { data object Loading; data class Content<T>(val data: T, val isOffline: Boolean); data class Error(val error: AppError) }` | trạng thái hiển thị của dữ liệu tải theo network-first |
 | `toLoadState()` | `fun <T> AppResult<DataSnapshot<T>>.toLoadState(): LoadState<T>` | `Success(s)` → `Content(s.value, s.isOffline)`; `Failure(e)` → `Error(e)` |
@@ -124,7 +124,7 @@ Package `com.khangtm.pokepoke.ui.common` (trước T15d: `:core:ui` / `core.ui`)
 |---|---|---|
 | NoConnection | `ui_error_no_connection_title` "No connection" / "Không có kết nối" | `ui_error_no_connection_message` "Check your internet connection and try again." / "Kiểm tra kết nối mạng và thử lại." |
 | NotFound | `ui_error_not_found_title` "Not found" / "Không tìm thấy" | `ui_error_not_found_message` "The data you're looking for doesn't exist." / "Dữ liệu bạn tìm không tồn tại." |
-| Server | `ui_error_server_title` "Server error" / "Lỗi máy chủ" | `ui_error_server_message` "Something went wrong on the server (%1$d)." / "Máy chủ gặp sự cố (%1$d)." |
+| Server (không có `errorCode` biết trước) | `ui_error_server_title` "Server error" / "Lỗi máy chủ" | `ui_error_server_message` "Something went wrong on the server (%1$d)." / "Máy chủ gặp sự cố (%1$d)." |
 | Unknown | `ui_error_unknown_title` "Something went wrong" / "Đã xảy ra lỗi" | `ui_error_unknown_message` "Please try again." / "Vui lòng thử lại." |
 
 Strings chung khác: `ui_retry` Retry/Thử lại, `ui_loading` Loading/Đang tải (contentDescription của spinner), `ui_offline_banner` "You're offline. Showing saved data." / "Bạn đang offline. Đang hiển thị dữ liệu đã lưu.", `ui_load_more_error` "Couldn't load more." / "Không tải thêm được."
@@ -132,7 +132,7 @@ Strings chung khác: `ui_retry` Retry/Thử lại, `ui_loading` Loading/Đang t�
 ## 3. Quy tắc UI
 
 - Mọi text hiển thị và `contentDescription` lấy từ `strings.xml` trong `:ui:translation` (`import com.khangtm.pokepoke.ui.translation.R`) (`values/` English và `values-vi/` Tiếng Việt, key có tiền tố module); chuỗi không cần dịch ở `non-translation.xml`. Ngoại lệ duy nhất: dữ liệu (tên Pokémon, tên ability, số id) — format qua `PokemonFormat`.
-- Key string trong `:ui:translation` có tiền tố module: `designsystem_`, `ui_` (của `:ui:common`, giữ nguyên tên key), `home_`, `details_`, `favourite_`, `profile_`, `auth_`, `onboarding_`, `main_`, `app_` (test của `:ui:translation` kiểm tra). `:debugtool` có strings riêng trong module của nó, tiền tố `debugtool_`.
+- Key string trong `:ui:translation` có tiền tố module: `designsystem_`, `ui_` (của `:ui:common`, giữ nguyên tên key), `error_` (text theo `errorCode` của server), `home_`, `details_`, `favourite_`, `profile_`, `auth_`, `onboarding_`, `main_`, `app_` (test của `:ui:translation` kiểm tra). `:debugtool` có strings riêng trong module của nó, tiền tố `debugtool_`.
 - Mỗi screen có màu nền `surface`; nội dung dạng form (login, profile) giới hạn `maxContentWidth` và căn giữa trên màn rộng.
 - Edge-to-edge: `Scaffold` xử lý insets; không hardcode padding status bar.
 - Không dùng `Color(...)` trực tiếp trong feature, trừ bảng màu type ở `details:impl` (screens.md).

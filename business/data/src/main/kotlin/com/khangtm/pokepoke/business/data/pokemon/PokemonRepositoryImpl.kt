@@ -7,6 +7,7 @@ import com.khangtm.pokepoke.core.common.asDataResult
 import com.khangtm.pokepoke.core.common.dataResultOf
 import com.khangtm.pokepoke.core.common.flatMap
 import com.khangtm.pokepoke.core.connectivity.NetworkMonitor
+import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
 import com.khangtm.pokepoke.core.network.toNetworkDataError
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonDetail
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonRepository
@@ -30,6 +31,7 @@ internal class PokemonRepositoryImpl @Inject constructor(
     private val api: PokemonApi,
     private val dao: PokemonDao,
     private val networkMonitor: NetworkMonitor,
+    private val errorCodeParser: HttpErrorCodeParser,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : PokemonRepository {
 
@@ -59,7 +61,7 @@ internal class PokemonRepositoryImpl @Inject constructor(
         crossinline save: suspend (T) -> Unit,
     ): DataResult<Unit> {
         if (!networkMonitor.isOnlineNow()) return DataResult.Failure(DataError.Network.NoConnection)
-        return dataResultOf(Throwable::toNetworkDataError) { withContext(ioDispatcher) { fetch() } }
+        return dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { withContext(ioDispatcher) { fetch() } }
             .flatMap { value -> write { save(value) } }
     }
 

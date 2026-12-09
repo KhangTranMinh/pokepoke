@@ -126,4 +126,22 @@
     <string name="details_type_steel">Steel</string>
     <string name="details_type_fairy">Fairy</string>
     <string name="details_type_unknown">Unknown</string>
+
+    <!-- Backend error codes (api.md §7), shown by AppError.Server(code, errorCode). -->
+    <string name="error_rate_limited_title">Too many requests</string>
+    <string name="error_rate_limited_message">Please wait a moment and try again.</string>
+    <string name="error_upstream_unavailable_title">Service unavailable</string>
+    <string name="error_upstream_unavailable_message">The data source is temporarily unavailable. Please try again later.</string>
+    <string name="error_not_ready_title">Server is starting</string>
+    <string name="error_not_ready_message">The server isn\'t ready yet. Please try again in a moment.</string>
+    <string name="error_internal_error_title">Server error</string>
+    <string name="error_internal_error_message">Something went wrong on our side. Please try again later.</string>
+    <string name="error_unauthorized_title">Signed out</string>
+    <string name="error_unauthorized_message">Your session has expired. Please sign in again.</string>
+    <string name="error_favourite_limit_reached_title">Favourite limit reached</string>
+    <string name="error_favourite_limit_reached_message">Remove a favourite before adding another.</string>
+    <string name="error_invalid_google_token_title">Sign-in failed</string>
+    <string name="error_invalid_google_token_message">Google sign-in couldn\'t be verified. Please try again.</string>
+    <string name="error_account_conflict_title">Account conflict</string>
+    <string name="error_account_conflict_message">There\'s a conflict with this account. Please try again or sign in another way.</string>
 </resources>

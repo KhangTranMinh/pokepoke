@@ -126,4 +126,22 @@
     <string name="details_type_steel">Thép</string>
     <string name="details_type_fairy">Tiên</string>
     <string name="details_type_unknown">Không rõ</string>
+
+    <!-- Backend error codes (api.md §7), shown by AppError.Server(code, errorCode). -->
+    <string name="error_rate_limited_title">Quá nhiều yêu cầu</string>
+    <string name="error_rate_limited_message">Vui lòng đợi một lát rồi thử lại.</string>
+    <string name="error_upstream_unavailable_title">Dịch vụ không khả dụng</string>
+    <string name="error_upstream_unavailable_message">Nguồn dữ liệu tạm thời không khả dụng. Vui lòng thử lại sau.</string>
+    <string name="error_not_ready_title">Máy chủ đang khởi động</string>
+    <string name="error_not_ready_message">Máy chủ chưa sẵn sàng. Vui lòng thử lại sau giây lát.</string>
+    <string name="error_internal_error_title">Lỗi máy chủ</string>
+    <string name="error_internal_error_message">Máy chủ gặp sự cố. Vui lòng thử lại sau.</string>
+    <string name="error_unauthorized_title">Chưa đăng nhập</string>
+    <string name="error_unauthorized_message">Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</string>
+    <string name="error_favourite_limit_reached_title">Đã đạt giới hạn yêu thích</string>
+    <string name="error_favourite_limit_reached_message">Hãy bỏ bớt một Pokémon yêu thích trước khi thêm.</string>
+    <string name="error_invalid_google_token_title">Đăng nhập thất bại</string>
+    <string name="error_invalid_google_token_message">Không xác minh được đăng nhập Google. Vui lòng thử lại.</string>
+    <string name="error_account_conflict_title">Xung đột tài khoản</string>
+    <string name="error_account_conflict_message">Tài khoản này đang xung đột. Hãy thử lại hoặc đăng nhập bằng cách khác.</string>
 </resources>

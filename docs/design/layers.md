@@ -72,14 +72,14 @@ feature:*:impl ──▶ :business:domain  ◀── :business:data        (ch�
 | Network | `SocketTimeoutException` | `Network.Timeout` | `NoConnection` |
 | | `IOException` khác | `Network.NoConnection` | `NoConnection` |
 | | `HttpException` 404 | `NotFound` | `NotFound` |
-| | `HttpException` khác | `Network.Http(code)` | `Server(code)` |
+| | `HttpException` khác | `Network.Http(code, errorCode)` — `errorCode` = `error.code` trong body lỗi (parser `HttpErrorCodeParser` của app), null nếu không đọc được | `Server(code, errorCode)` — UI hiện text đã dịch theo `errorCode` (`error_*` trong `:ui:translation`), code lạ / null → text `Server` chung; không hiện `error.message` của server |
 | | `SerializationException`, lỗi map DTO (`IllegalArgumentException`) | `Network.Parse(e)` | `Unknown(e)` |
 | Local | lỗi khi đọc Room / DataStore / Tink | `Local.Read(e)` | `Unknown(e)` |
 | | lỗi khi ghi | `Local.Write(e)` | `Unknown(e)` |
 | | observe một bản ghi không tồn tại | `NotFound` | `NotFound` |
 | Khác | mọi thứ còn lại | `Unexpected(e)` | `Unknown(e)` |
 
-Network dùng `Throwable.toNetworkDataError()` (`core:network`). Repository gọi network thì map DTO → model **bên trong** `dataResultOf`, để lỗi map cũng thành `Network.Parse`.
+Network dùng `Throwable.toNetworkDataError(parser)` (`core:network`; `parser` = `HttpErrorCodeParser` inject vào repository, đọc `errorCode` từ body lỗi). Repository gọi network thì map DTO → model **bên trong** `dataResultOf`, để lỗi map cũng thành `Network.Parse`.
 
 ## 3. Kết quả nghiệp vụ ≠ lỗi
 
@@ -133,7 +133,7 @@ internal class PokemonRepositoryImpl @Inject constructor(        // :business:da
     private val dao: PokemonDao,
 ) : PokemonRepository {
     override suspend fun refreshPage(offset: Int, limit: Int) =
-        dataResultOf(Throwable::toNetworkDataError) { api.list(offset, limit).toPage() }
+        dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { api.list(offset, limit).toPage() }
             .flatMap { page -> dataResultOf({ DataError.Local.Write(it) }) { dao.saveList(page.items, offset, page.totalCount) } }
 }
 ```

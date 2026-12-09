@@ -190,9 +190,10 @@ class UiComponentsTest {
     }
 
     @Test
-    fun `ErrorState shows the server message when present`() = runComposeUiTest {
-        setContent { PokeTheme { ErrorState(error = AppError.Server(500, "Maintenance"), onRetry = {}) } }
-        onNodeWithText("Maintenance").assertIsDisplayed()
+    fun `ErrorState shows the text of the server error code`() = runComposeUiTest {
+        setContent { PokeTheme { ErrorState(error = AppError.Server(429, "rate_limited"), onRetry = {}) } }
+        onNodeWithText(string(R.string.error_rate_limited_title)).assertIsDisplayed()
+        onNodeWithText(string(R.string.error_rate_limited_message)).assertIsDisplayed()
     }
 
     // ---- MessageEffect ----

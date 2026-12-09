@@ -41,8 +41,8 @@ class UiScreenshotTest {
     }
 
     @Test
-    fun errorStateServerMessage() = runComposeScreenshotLightDark("error_state_server_message") { dark ->
-        PokeTheme(dark) { ErrorStateSample(AppError.Server(500, "Maintenance")) }
+    fun errorStateServerCode() = runComposeScreenshotLightDark("error_state_server_code") { dark ->
+        PokeTheme(dark) { ErrorStateSample(AppError.Server(429, "rate_limited")) }
     }
 
     @Test
