@@ -7,8 +7,12 @@ import com.khangtm.pokepoke.core.common.DataResult
 import com.khangtm.pokepoke.core.common.map
 import com.khangtm.pokepoke.core.common.toAppResult
 import com.khangtm.pokepoke.feature.auth.api.AuthState
+import com.khangtm.pokepoke.feature.auth.api.DeviceSession
+import com.khangtm.pokepoke.feature.auth.api.GetSessionsUseCase
 import com.khangtm.pokepoke.feature.auth.api.LogoutUseCase
 import com.khangtm.pokepoke.feature.auth.api.ObserveAuthStateUseCase
+import com.khangtm.pokepoke.feature.auth.api.RefreshAccountUseCase
+import com.khangtm.pokepoke.feature.auth.api.RevokeSessionUseCase
 import com.khangtm.pokepoke.feature.auth.api.Session
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
 import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
@@ -106,4 +110,32 @@ internal class LogoutUseCaseImpl @Inject constructor(
         repository.logout()
         return clearSessionLocally()
     }
+}
+
+internal class RefreshAccountUseCaseImpl @Inject constructor(
+    private val repository: AuthRepository,
+) : RefreshAccountUseCase {
+    override suspend fun invoke(): AppResult<Unit> = repository.refreshAccount().toAppResult()
+}
+
+/** This device first, then the most recently used (the server's order is not promised). */
+internal class GetSessionsUseCaseImpl @Inject constructor(
+    private val repository: AuthRepository,
+) : GetSessionsUseCase {
+    override suspend fun invoke(): AppResult<List<DeviceSession>> =
+        repository.getSessions().toAppResult().map { sessions ->
+            sessions.sortedWith(compareByDescending<DeviceSession> { it.isCurrent }.thenByDescending { it.lastUsedAtEpochMillis })
+        }
+}
+
+/** `404 not_found` (`DataError.NotFound`) means the session is already gone, which is what the user asked for. */
+internal class RevokeSessionUseCaseImpl @Inject constructor(
+    private val repository: AuthRepository,
+) : RevokeSessionUseCase {
+    override suspend fun invoke(sessionId: String): AppResult<Unit> =
+        when (val result = repository.revokeSession(sessionId)) {
+            is DataResult.Failure ->
+                if (result.error == DataError.NotFound) AppResult.Success(Unit) else result.toAppResult()
+            is DataResult.Success -> result.toAppResult()
+        }
 }

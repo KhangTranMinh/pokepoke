@@ -5,8 +5,11 @@ import com.khangtm.pokepoke.core.navigation.NavigationInterceptor
 import com.khangtm.pokepoke.core.network.ApiServiceFactory
 import com.khangtm.pokepoke.core.network.AppInterceptors
 import com.khangtm.pokepoke.core.network.create
+import com.khangtm.pokepoke.feature.auth.api.GetSessionsUseCase
 import com.khangtm.pokepoke.feature.auth.api.LogoutUseCase
 import com.khangtm.pokepoke.feature.auth.api.ObserveAuthStateUseCase
+import com.khangtm.pokepoke.feature.auth.api.RefreshAccountUseCase
+import com.khangtm.pokepoke.feature.auth.api.RevokeSessionUseCase
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
 import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthApi
@@ -16,10 +19,13 @@ import com.khangtm.pokepoke.feature.auth.impl.data.Clock
 import com.khangtm.pokepoke.feature.auth.impl.data.SystemClock
 import com.khangtm.pokepoke.feature.auth.impl.domain.ClearSessionLocallyUseCase
 import com.khangtm.pokepoke.feature.auth.impl.domain.ClearSessionLocallyUseCaseImpl
+import com.khangtm.pokepoke.feature.auth.impl.domain.GetSessionsUseCaseImpl
 import com.khangtm.pokepoke.feature.auth.impl.domain.LoginUseCase
 import com.khangtm.pokepoke.feature.auth.impl.domain.LoginUseCaseImpl
 import com.khangtm.pokepoke.feature.auth.impl.domain.LogoutUseCaseImpl
 import com.khangtm.pokepoke.feature.auth.impl.domain.ObserveAuthStateUseCaseImpl
+import com.khangtm.pokepoke.feature.auth.impl.domain.RefreshAccountUseCaseImpl
+import com.khangtm.pokepoke.feature.auth.impl.domain.RevokeSessionUseCaseImpl
 import com.khangtm.pokepoke.feature.auth.impl.google.CredentialManagerGoogleIdTokenSource
 import com.khangtm.pokepoke.feature.auth.impl.google.GoogleIdTokenSource
 import com.khangtm.pokepoke.feature.auth.impl.google.GoogleWebClientId
@@ -54,6 +60,15 @@ internal abstract class AuthBindingsModule {
 
     @Binds
     abstract fun bindLogout(impl: LogoutUseCaseImpl): LogoutUseCase
+
+    @Binds
+    abstract fun bindRefreshAccount(impl: RefreshAccountUseCaseImpl): RefreshAccountUseCase
+
+    @Binds
+    abstract fun bindGetSessions(impl: GetSessionsUseCaseImpl): GetSessionsUseCase
+
+    @Binds
+    abstract fun bindRevokeSession(impl: RevokeSessionUseCaseImpl): RevokeSessionUseCase
 
     @Binds
     abstract fun bindClearSessionLocally(impl: ClearSessionLocallyUseCaseImpl): ClearSessionLocallyUseCase

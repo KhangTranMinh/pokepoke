@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -70,6 +71,16 @@ internal fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(PokeSpacing.xs),
             ) {
                 item(key = "account") { Account(state.auth, onAction) }
+                if (state.auth is AuthState.LoggedIn) {
+                    item(key = "sessions") {
+                        PokeListItem(
+                            headline = stringResource(R.string.profile_sessions_title),
+                            leadingIcon = PokeIcons.Lock,
+                            trailing = { Icon(PokeIcons.Forward, contentDescription = null) },
+                            onClick = { onAction(ProfileUiAction.OpenSessions) },
+                        )
+                    }
+                }
                 item(key = "language") {
                     PokeListItem(
                         headline = stringResource(R.string.profile_language),

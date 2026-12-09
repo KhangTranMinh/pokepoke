@@ -610,6 +610,18 @@ fun interface ObserveAuthStateUseCase { operator fun invoke(): Flow<AppResult<Au
  */
 fun interface LogoutUseCase { suspend operator fun invoke(): AppResult<Unit> }
 
+/** Một thiết bị đang đăng nhập (`GET v1/me/sessions`, T25e). Thời gian là epoch ms. `isCurrent` = phiên của máy này (không có nút "Sign out"). */
+data class DeviceSession(val id: String, val deviceName: String, val createdAtEpochMillis: Long, val lastUsedAtEpochMillis: Long, val isCurrent: Boolean)
+
+/** Dùng bởi profile khi tab Me chuyển sang "đã đăng nhập": `GET v1/me` rồi thay `displayName` / `email` đã lưu. Failure (offline, lỗi server) giữ dữ liệu đã lưu; người gọi bỏ qua. */
+fun interface RefreshAccountUseCase { suspend operator fun invoke(): AppResult<Unit> }
+
+/** Dùng bởi màn Sessions (profile). `GET v1/me/sessions`; phiên của máy này đứng đầu, rồi phiên dùng gần nhất. */
+fun interface GetSessionsUseCase { suspend operator fun invoke(): AppResult<List<DeviceSession>> }
+
+/** Dùng bởi màn Sessions. `DELETE v1/me/sessions/{id}`; `404 not_found` (phiên đã mất) cũng là `Success`. */
+fun interface RevokeSessionUseCase { suspend operator fun invoke(sessionId: String): AppResult<Unit> }
+
 /** Extension point: module khác đăng ký (Hilt @IntoSet) để dọn dữ liệu của user khi logout (và khi backend trả 401). */
 fun interface SessionCleaner { suspend fun clear(): AppResult<Unit> }
 
@@ -629,6 +641,9 @@ internal interface AuthRepository {                  // SecureStorageFactory.cre
     suspend fun loginWithGoogle(idToken: String): DataResult<Session>   // POST v1/auth/google → lưu → Session (loggedInAt = Clock)
     suspend fun logout(): DataResult<Unit>            // POST v1/auth/logout (204); không đụng session cục bộ
     suspend fun clearSession(): DataResult<Unit>      // xóa storage + cache token trong bộ nhớ
+    suspend fun refreshAccount(): DataResult<Unit>    // GET v1/me → ghi email / display_name nếu user_id đang lưu vẫn là user của câu trả lời (đã logout / đổi tài khoản giữa chừng thì không ghi gì)
+    suspend fun getSessions(): DataResult<List<DeviceSession>>   // GET v1/me/sessions; thời gian ISO-8601 sai → Network.Parse
+    suspend fun revokeSession(sessionId: String): DataResult<Unit>   // DELETE v1/me/sessions/{id}; 404 → DataError.NotFound
 }
 
 /** Kết quả nghiệp vụ (layers.md §3): nằm trong Success. Failure chỉ khi lỗi kỹ thuật (mạng, server, storage). */
@@ -641,7 +656,7 @@ internal fun interface LoginUseCase { suspend operator fun invoke(idToken: Strin
 internal fun interface ClearSessionLocallyUseCase { suspend operator fun invoke(): AppResult<Unit> }
 ```
 
-- `AuthApi` (Retrofit, `internal`): `POST v1/auth/google {idToken}` → `LoginResult`, `POST v1/auth/logout` → `204`. DTO theo api.md §2 (`LoginResultDto(status, session?, user?)`).
+- `AuthApi` (Retrofit, `internal`): `POST v1/auth/google {idToken}` → `LoginResult`, `POST v1/auth/logout` → `204`, `GET v1/me` → `User`, `GET v1/me/sessions` → `{items}`, `DELETE v1/me/sessions/{id}` → `204` (T25e). DTO theo api.md §2 (`LoginResultDto(status, session?, user?)`).
 - `loginWithGoogle`: lỗi đi qua `toNetworkDataError(HttpErrorCodeParser)` (parser do `:business:data` bind, `auth:impl` chỉ inject interface của `:core:network`). `status != "authenticated"` (hoặc thiếu `session` / `user`) → `Network.Parse` → `AppError.Unknown` (api.md §8: Phase 2 có thể trả `mfa_required`). Thứ tự ghi: `token`, `expires_at`, `email`, `display_name`, `logged_in_at`, `user_id` (cuối cùng, để observer không thấy session nửa vời), rồi cập nhật cache token.
 - `LoginUseCaseImpl(repository, initializers: Set<@JvmSuppressWildcards SessionInitializer>)`: `Failure(Network.Http(401, "invalid_google_token"))` → `Success(InvalidGoogleToken)`; Failure khác → `Failure(e.toAppError())`; Success(session) → `launch` từng `SessionInitializer.onLoggedIn()` trên `@ApplicationScope` (session đã lưu nên request của chúng mang Bearer mới; kết quả bỏ qua; **không chờ**, initializer treo không làm treo login) rồi trả ngay `Success(LoggedIn(session))`. Initializer không chạy khi login lỗi.
 - `ObserveAuthStateUseCaseImpl`: `observeSession().toAppResult().map { r -> r.map { it?.let(AuthState::LoggedIn) ?: AuthState.LoggedOut } }`.
@@ -681,6 +696,8 @@ data object FavouriteNavKey : NavKey
 
 package com.khangtm.pokepoke.feature.profile.api
 data object ProfileNavKey : NavKey
+/** T25e: thiết bị đã đăng nhập, push trên tab Me (không FullScreen, thanh tab còn). */
+data object SessionsNavKey : NavKey, RequiresAuth
 
 package com.khangtm.pokepoke.feature.details.api
 data class DetailsNavKey(val pokemonId: Int) : NavKey, RequiresAuth

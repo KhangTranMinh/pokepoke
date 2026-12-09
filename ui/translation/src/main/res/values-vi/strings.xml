@@ -77,6 +77,13 @@
     <string name="profile_logout_confirm_title">Đăng xuất?</string>
     <string name="profile_logout_confirm_message">Danh sách yêu thích sẽ bị xóa khỏi thiết bị.</string>
     <string name="profile_logout_error">Đã đăng xuất nhưng chưa xóa hết dữ liệu.</string>
+    <string name="profile_sessions_title">Thiết bị đã đăng nhập</string>
+    <string name="profile_sessions_last_active">Hoạt động lần cuối %1$s</string>
+    <string name="profile_sessions_this_device">Thiết bị này</string>
+    <string name="profile_sessions_unknown_device">Thiết bị không rõ</string>
+    <string name="profile_sessions_empty">Chưa có thiết bị nào đăng nhập</string>
+    <string name="profile_sessions_revoke_title">Đăng xuất %1$s?</string>
+    <string name="profile_sessions_revoke_message">%1$s sẽ cần đăng nhập lại.</string>
 
     <!-- details_ -->
     <string name="details_add_favourite">Thêm vào yêu thích</string>

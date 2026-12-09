@@ -71,6 +71,23 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun `logged in shows the signed-in devices row and it sends OpenSessions`() = runComposeUiTest {
+        val actions = mutableListOf<ProfileUiAction>()
+        show(ProfileSamples.loggedIn, actions)
+
+        onNodeWithText(string(R.string.profile_sessions_title)).performClick()
+
+        assertEquals(listOf<ProfileUiAction>(ProfileUiAction.OpenSessions), actions)
+    }
+
+    @Test
+    fun `logged out has no signed-in devices row`() = runComposeUiTest {
+        show(ProfileSamples.loggedOut)
+
+        onNodeWithText(string(R.string.profile_sessions_title)).assertDoesNotExist()
+    }
+
+    @Test
     fun `logged out has no sign out button`() = runComposeUiTest {
         show(ProfileSamples.loggedOut)
 
