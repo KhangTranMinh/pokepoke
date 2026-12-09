@@ -17,8 +17,9 @@ import coil3.compose.AsyncImagePainter
 import com.khangtm.pokepoke.ui.designsystem.PokeIcons
 
 /**
- * Coil image. While loading the background is `surfaceContainerHigh`; on error or when [url] is null
- * a Pokéball icon (color `outline`) is shown in the center.
+ * Coil image. While loading, on error and when [url] is null the background is `surfaceContainerHigh`; on error or
+ * when [url] is null a Pokéball icon (color `outline`) is shown in the center. Once the image is loaded there is no
+ * background (the backend's images are transparent PNGs, a box behind them looks wrong).
  */
 @Composable
 fun RemoteImage(
@@ -28,8 +29,9 @@ fun RemoteImage(
     contentScale: ContentScale = ContentScale.Fit,
 ) {
     var failed by remember(url) { mutableStateOf(false) }
+    var loaded by remember(url) { mutableStateOf(false) }
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = if (url != null && loaded) modifier else modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
         if (url != null) {
@@ -38,7 +40,10 @@ fun RemoteImage(
                 contentDescription = contentDescription,
                 modifier = Modifier.matchParentSize(),
                 contentScale = contentScale,
-                onState = { failed = it is AsyncImagePainter.State.Error },
+                onState = {
+                    failed = it is AsyncImagePainter.State.Error
+                    loaded = it is AsyncImagePainter.State.Success
+                },
             )
         }
         if (url == null || failed) {

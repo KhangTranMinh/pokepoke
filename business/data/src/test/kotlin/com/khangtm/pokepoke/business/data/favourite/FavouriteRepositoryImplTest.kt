@@ -17,6 +17,8 @@ import com.khangtm.pokepoke.core.connectivity.FakeNetworkMonitor
 import com.khangtm.pokepoke.core.network.create
 import com.khangtm.pokepoke.core.network.createTestApiServiceFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -273,6 +275,75 @@ class FavouriteRepositoryImplTest {
         assertTrue((repository.refresh() as DataResult.Failure).error is DataError.Network.Parse)
         assertEquals(listOf(1), ids())
         assertEquals(emptyList<Int>(), cachedSummaries())
+    }
+
+    @Test
+    fun `refreshes that overlap send one request and share the result`() = runTest {
+        server.enqueue(
+            MockResponse.Builder().code(200).body(PokemonJsonSamples.text("backend_favourites.json"))
+                .headersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+
+        val first = async { repository.refresh() }
+        val second = async { repository.refresh() }
+
+        assertEquals(DataResult.Success(Unit), first.await())
+        assertEquals(DataResult.Success(Unit), second.await())
+        assertEquals(1, server.requestCount)
+        assertEquals(listOf(25, 1), ids())
+
+        // Finished: the next call goes to the server again.
+        respond(200, """{"items":[]}""")
+        assertEquals(DataResult.Success(Unit), repository.refresh())
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `overlapping refreshes that fail all get the same failure`() = runTest {
+        server.enqueue(
+            MockResponse.Builder().code(500).headersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+
+        val results = listOf(async { repository.refresh() }, async { repository.refresh() }).awaitAll()
+
+        assertEquals(1, server.requestCount)
+        assertEquals(results[0], results[1])
+        assertTrue(results[0] is DataResult.Failure)
+    }
+
+    @Test
+    fun `a refresh that is running when the user logs out cannot bring the list back`() = runTest {
+        add(1)
+        server.takeRequest()
+        server.enqueue(
+            MockResponse.Builder().code(200).body(PokemonJsonSamples.text("backend_favourites.json"))
+                .headersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+
+        val refresh = async { repository.refresh() }
+        val clear = async { repository.clear() }
+        refresh.await()
+        clear.await()
+
+        assertEquals(emptyList<Int>(), ids())
+    }
+
+    @Test
+    fun `a refresh waiting behind a change when the user logs out cannot bring the list back`() = runTest {
+        // A slow PUT holds the lock; the refresh and then the logout queue up behind it, and the logout has the last word.
+        server.enqueue(
+            MockResponse.Builder().code(204).headersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
+        )
+        respond(200, PokemonJsonSamples.text("backend_favourites.json"))
+
+        val toggle = async { repository.toggle(133) }
+        val refresh = async { repository.refresh() }
+        val clear = async { repository.clear() }
+        toggle.await()
+        clear.await()
+        refresh.await()
+
+        assertEquals(emptyList<Int>(), ids())
     }
 
     @Test

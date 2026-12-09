@@ -290,8 +290,8 @@ sealed interface FavouriteUiAction {
 ```
 
 - ViewModel inject: `ObserveFavouriteStateUseCase` (internal, contracts.md §11), `RefreshFavouritesUseCase`, `RemoveFavouriteUseCase` (`:business:domain`), `Navigator`.
-- **Refresh (T25d)**: `refreshFavourites()` chạy mỗi lần tab chuyển sang `LoggedIn` (mở tab, hoặc vừa login; list đổi khi đang LoggedIn không refresh lại), khi `Refresh` (pull-to-refresh) và khi `Retry`; bỏ qua nếu đang refresh (`isRefreshing`). Sau login thành công danh sách đã được tải sẵn bởi `FavouriteSessionInitializer` (contracts.md §10).
-  - Cache rỗng và refresh đầu tiên chưa xong → `Loading` (không nháy "Chưa có yêu thích").
+- **Refresh (T25d)**: `refreshFavourites()` chạy mỗi lần tab chuyển sang `LoggedIn` (mở tab, hoặc vừa login; list đổi khi đang LoggedIn không refresh lại), khi `Refresh` (pull-to-refresh) và khi `Retry`; bỏ qua nếu đang refresh (`isRefreshing`). Sau login thành công `FavouriteSessionInitializer` tải danh sách ở nền (T25f: màn Login đóng ngay, không chờ); nếu refresh đó còn chạy lúc tab mở thì refresh của tab chờ và dùng chung kết quả (không gọi API hai lần).
+  - Cache rỗng và refresh đầu tiên chưa xong → `Loading` (không nháy "Chưa có yêu thích"); cache có dữ liệu → hiện cache ngay, refresh chạy ngầm và list tự cập nhật khi xong; refresh xong mà rỗng → `Empty`.
   - `Success` → cache đã được thay bằng danh sách server, `observeFavouriteState()` tự phát lại.
   - `Failure` khi **có** item trong cache: giữ list; `NoConnection` → `isOffline = true` (hiện `OfflineBanner` trên list, mất đi sau lần refresh thành công); lỗi khác → `message = favourite_sync_error` "Couldn't sync your favourites." / "Không đồng bộ được danh sách yêu thích.".
   - `Failure` khi cache **rỗng**: `content = Error(e)` → `ErrorState(onRetry = Retry)` (giữ qua các lần cache phát lại cho tới lần refresh sau).

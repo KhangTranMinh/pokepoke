@@ -20,6 +20,8 @@ import com.khangtm.pokepoke.feature.auth.impl.network.BearerInterceptor
 import app.cash.turbine.test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,6 +44,7 @@ class AuthUseCasesTest {
     private lateinit var repository: AuthRepositoryImpl
     private lateinit var login: LoginUseCaseImpl
     private lateinit var observe: ObserveAuthStateUseCaseImpl
+    private val appScope = CoroutineScope(UnconfinedTestDispatcher())
     private val session = Session("0190d0f2-aaaa", "ash@example.com", "Ash", 42L)
 
     @Before
@@ -51,7 +54,7 @@ class AuthUseCasesTest {
         val bearer = BearerInterceptor(cache, { error("not used") }, CoroutineScope(UnconfinedTestDispatcher()))
         val api = createTestApiServiceFactory(server.url("/").toString(), setOf(bearer)).create<AuthApi>()
         repository = AuthRepositoryImpl(factory, api, cache, TestErrorCodeParser) { 42L }
-        login = LoginUseCaseImpl(repository, emptySet())
+        login = LoginUseCaseImpl(repository, emptySet(), appScope)
         observe = ObserveAuthStateUseCaseImpl(repository)
     }
 
@@ -60,7 +63,7 @@ class AuthUseCasesTest {
         server.close()
     }
 
-    private fun loginWith(vararg initializers: SessionInitializer) = LoginUseCaseImpl(repository, initializers.toSet())
+    private fun loginWith(vararg initializers: SessionInitializer) = LoginUseCaseImpl(repository, initializers.toSet(), appScope)
 
     private fun clearLocally(vararg cleaners: SessionCleaner) = ClearSessionLocallyUseCaseImpl(repository, cleaners.toSet())
 
@@ -94,6 +97,21 @@ class AuthUseCasesTest {
         assertEquals(setOf("failing", "q8V-token"), calls.toSet())
         assertEquals(2, calls.size)
         assertEquals("q8V-token", store.get(AuthRepositoryImpl.KEY_TOKEN))
+    }
+
+    @Test
+    fun `a hanging initializer does not hold the login back`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        val started = CompletableDeferred<Unit>()
+        val hang = SessionInitializer {
+            started.complete(Unit)
+            awaitCancellation()
+        }
+
+        assertEquals(AppResult.Success(LoginOutcome.LoggedIn(session)), loginWith(hang)("g-token"))
+
+        assertTrue(started.isCompleted)
+        appScope.cancel()
     }
 
     @Test
