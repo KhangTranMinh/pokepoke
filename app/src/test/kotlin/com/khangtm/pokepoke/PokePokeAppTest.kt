@@ -47,7 +47,7 @@ class PokePokeAppTest {
     @Test
     fun `shows the entry registered for the top key`() = runComposeUiTest {
         setContent {
-            PokePokeApp(FakeNavigator(listOf(HomeNavKey)), emptySet(), setOf(homeInstaller), onFinish = {})
+            PokePokeApp(FakeNavigator(listOf(HomeNavKey)), emptySet(), emptySet(), setOf(homeInstaller), onFinish = {})
         }
 
         onNodeWithText(HOME_TEXT).assertIsDisplayed()
@@ -56,7 +56,7 @@ class PokePokeAppTest {
     @Test
     fun `shows nothing and does not crash while the back stack is empty`() = runComposeUiTest {
         setContent {
-            PokePokeApp(FakeNavigator(), setOf(homeTab), setOf(homeInstaller), onFinish = {})
+            PokePokeApp(FakeNavigator(), setOf(homeTab), emptySet(), setOf(homeInstaller), onFinish = {})
         }
 
         onAllNodesWithText(HOME_TEXT).assertCountEquals(0)
@@ -66,7 +66,7 @@ class PokePokeAppTest {
     fun `shell shows the registered tabs around the entry and clicking a tab resets to it`() = runComposeUiTest {
         val navigator = FakeNavigator(listOf(HomeNavKey))
         setContent {
-            PokePokeApp(navigator, setOf(homeTab), setOf(homeInstaller), onFinish = {})
+            PokePokeApp(navigator, setOf(homeTab), emptySet(), setOf(homeInstaller), onFinish = {})
         }
 
         onNodeWithText(string(R.string.home_tab)).assertIsSelected()

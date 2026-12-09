@@ -720,7 +720,33 @@ internal fun interface ObserveFavouriteStateUseCase { operator fun invoke(): Flo
 
 ## 12. `:feature:main:api`
 
-Không có type public (module giữ cho đúng quy ước api/impl). `main:impl` cung cấp `MainShell` cho `:app` (xem screens.md).
+Extension point của khung app (T26); `main:impl` cung cấp `MainShell` cho `:app` (xem screens.md §1.2) và `@Multibinds Set<ShellEffect>`:
+
+```kotlin
+package com.khangtm.pokepoke.feature.main.api
+/** Hành vi gắn vào khung app (Hilt @IntoSet), không vẽ gì riêng. `MainShell` gọi mọi effect. */
+interface ShellEffect {
+    @Composable fun Content(isNavigationBarVisible: Boolean)   // true khi thanh tab / rail đang hiện
+}
+```
+
+`ShellEffect` là `interface` thường, không `fun interface`: SAM-lambda của hàm `@Composable` không được trình biên dịch Compose hỗ trợ. Module api áp plugin compiler `kotlin-compose` (không có màn hình nên không dùng convention plugin Compose).
+
+## 12a. `:feature:push:api` (T26)
+
+```kotlin
+package com.khangtm.pokepoke.feature.push.api
+/** `:app` cung cấp từ `BuildConfig.PUSH_TOPIC` (configs/env/config.toml): `random-pokemon-dev` / `-qa` / `-stg` / `-prod`. */
+data class PushConfig(val topic: String)
+/** Đăng ký topic của PushConfig. `:app` gọi trong `PokePokeApplication.onCreate()` mỗi lần mở app (FCM tự xếp hàng / thử lại). */
+fun interface PushTopicSubscriber { fun subscribe() }
+```
+
+`:feature:push:impl` (không feature / business nào khác import Firebase; chỉ `:app` phụ thuộc impl):
+- `RandomPokemonMessagingService : FirebaseMessagingService` (`@AndroidEntryPoint`, manifest `exported=false`; class public chỉ để test `:app` khởi tạo được): `onNewToken` → `subscriber.subscribe()`; `onMessageReceived` → `RandomPokemonPushParser.parse(data)` (bỏ qua `type` lạ / `pokemonId` không phải số nguyên dương) → `RandomPokemonNotifier.show(push)` (`runBlocking`: FCM gọi ở thread nền và cần xong trước khi return).
+- `RandomPokemonNotifier` (internal): channel `random_pokemon`, notification id cố định `2601`, ảnh qua `NotificationImageLoader` (Coil `SingletonImageLoader`, giới hạn 5 s, lỗi / quá hạn thì không ảnh), `contentIntent` = `DeepLinkIntentFactory.pendingIntent("<scheme>://pokemon/<id>", id)`. Không có quyền `POST_NOTIFICATIONS` (Android 13+) thì không đăng.
+- Quyền: `PushPermissionShellEffect : ShellEffect` → `PushPermissionEffect` (Composable biết quyền hệ thống + launcher) → `PushPermissionViewModel` (chỉ inject `ShouldRequestNotificationPermissionUseCase`, `MarkNotificationPermissionAskedUseCase`) → `PushPermissionRepository` (`KeyValueStoreFactory.create("push")`, key `permission_asked`, đều internal).
+- Hilt: `PushBindingsModule` (internal), `PushEffectModule` (`@IntoSet ShellEffect`), `PushTopicModule` (**public**, `@Provides PushTopicSubscriber` = `FirebasePushTopicSubscriber(config)`; public để test `:app` `@TestInstallIn(replaces = [PushTopicModule::class])` thay riêng cuộc gọi Firebase).
 
 ## 13. Hilt multibinding tổng hợp
 
@@ -730,6 +756,7 @@ Không có type public (module giữ cho đúng quy ước api/impl). `main:impl
 | `Set<TopLevelDestination>` | home (order 0), favourite (1), profile (2) |
 | `Set<NavigationInterceptor>` | onboarding (0), auth (100) |
 | `Set<DeepLinkHandler>` | home, favourite, profile, details |
+| `Set<ShellEffect>` | push (xin quyền `POST_NOTIFICATIONS`, T26) |
 | `Set<SessionCleaner>` | favourite |
 | `Set<SessionInitializer>` | favourite (T25d) |
 | `@AppInterceptors Set<Interceptor>` | `:app` (header chung, T25a), auth (`Authorization: Bearer`, T25c), debugtool (chỉ debug) |

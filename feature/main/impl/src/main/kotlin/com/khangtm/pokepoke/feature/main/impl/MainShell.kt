@@ -8,6 +8,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -15,6 +16,7 @@ import com.khangtm.pokepoke.core.navigation.FullScreen
 import com.khangtm.pokepoke.core.navigation.NavRequest
 import com.khangtm.pokepoke.core.navigation.Navigator
 import com.khangtm.pokepoke.core.navigation.TopLevelDestination
+import com.khangtm.pokepoke.feature.main.api.ShellEffect
 
 /**
  * App shell (docs/design/screens.md §1.2): a bottom bar on phones, a navigation rail on wide windows
@@ -23,11 +25,13 @@ import com.khangtm.pokepoke.core.navigation.TopLevelDestination
  * - The selected tab is the destination whose key is the first key of the back stack.
  * - Clicking a tab resets the stack to that tab's root (also when it is already selected).
  * - The bar is hidden while the top key is [FullScreen], or when the root key is no destination (e.g. onboarding).
+ * - Every [ShellEffect] is composed once, told whether the bar is visible.
  */
 @Composable
 fun MainShell(
     navigator: Navigator,
     destinations: Set<TopLevelDestination>,
+    effects: Set<ShellEffect> = emptySet(),
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -40,6 +44,8 @@ fun MainShell(
     } else {
         NavigationSuiteType.None
     }
+
+    effects.forEach { effect -> key(effect) { effect.Content(isNavigationBarVisible = showNavigation) } }
 
     NavigationSuiteScaffold(
         navigationItems = {

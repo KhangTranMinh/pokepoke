@@ -13,6 +13,7 @@ import com.khangtm.pokepoke.ui.designsystem.PokeTheme
 import com.khangtm.pokepoke.core.navigation.EntryProviderInstaller
 import com.khangtm.pokepoke.core.navigation.Navigator
 import com.khangtm.pokepoke.core.navigation.TopLevelDestination
+import com.khangtm.pokepoke.feature.main.api.ShellEffect
 import com.khangtm.pokepoke.feature.main.impl.MainShell
 
 /**
@@ -25,11 +26,12 @@ import com.khangtm.pokepoke.feature.main.impl.MainShell
 internal fun PokePokeApp(
     navigator: Navigator,
     destinations: Set<TopLevelDestination>,
+    shellEffects: Set<ShellEffect>,
     installers: Set<EntryProviderInstaller>,
     onFinish: () -> Unit,
 ) {
     PokeTheme {
-        MainShell(navigator, destinations) {
+        MainShell(navigator, destinations, shellEffects) {
             // The splash screen holds until the first request is applied; NavDisplay needs a non-empty stack.
             if (navigator.backStack.isEmpty()) return@MainShell
             val entries = remember(installers) {

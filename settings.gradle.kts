@@ -64,6 +64,8 @@ include(
     ":feature:favourite:impl",
     ":feature:profile:api",
     ":feature:profile:impl",
+    ":feature:push:api",
+    ":feature:push:impl",
     ":ui:designsystem",
     ":ui:common",
     ":ui:translation",

@@ -57,6 +57,7 @@ feature/<x>/impl/src/main/kotlin/com/khangtm/pokepoke/feature/<x>/impl/
 fun MainShell(
     navigator: Navigator,
     destinations: Set<TopLevelDestination>,
+    effects: Set<ShellEffect> = emptySet(),
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 )
@@ -67,6 +68,21 @@ fun MainShell(
 - Click tab: `navigator.execute(ResetTo(listOf(dest.key)))` (click lại tab đang chọn cũng reset về gốc tab).
 - **Ẩn** thanh điều hướng khi `backStack.lastOrNull() is FullScreen` hoặc `backStack.firstOrNull()` không phải key của destination nào (vd. đang ở Onboarding).
 - Kiểu thanh (bottom bar / rail) do `NavigationSuiteScaffold` tự chọn theo window size.
+- **`effects`** (T26, `ShellEffect` ở `:feature:main:api`, contracts.md §12): mỗi effect được gọi `Content(isNavigationBarVisible)` một lần cạnh thanh điều hướng, không vẽ gì. Hiện có một effect, của push: xin quyền `POST_NOTIFICATIONS` (chỉ Android 13+; minSdk 30 nên dưới 13 không hỏi) **một lần**, khi thanh điều hướng đang hiện (gốc back stack là tab và đỉnh không phải `FullScreen`, tức đã xong Onboarding / Login), chưa có quyền và chưa từng hỏi. Có kết quả (đồng ý hay từ chối) thì ghi cờ đã hỏi (`push` / `permission_asked`); không màn giải thích, không hỏi lại (từ chối rồi thì bật trong Cài đặt hệ thống).
+
+### 1.2a. Notification Pokémon ngẫu nhiên (`:feature:push:impl`, T26)
+
+Không phải màn hình; không có screenshot. Dựng từ tin FCM chỉ có `data` (backend api.md §10.3).
+
+| Thành phần | Giá trị |
+|---|---|
+| Channel | id `random_pokemon`, tên `push_channel_name` (en "Random Pokémon" / vi "Pokémon ngẫu nhiên"), mô tả `push_channel_description`, importance mặc định; tạo khi cần |
+| Tiêu đề | `push_random_pokemon_title` (en "Pokémon of the moment" / vi "Pokémon của lúc này") |
+| Nội dung | `push_random_pokemon_text` (en "Meet %1$s! Tap to see its details." / vi "Gặp %1$s nào! Bấm để xem chi tiết."), `%1$s` = `PokemonFormat.displayName(pokemonName)` như Home; thiếu tên thì `PokemonFormat.displayId(id)` (`#0025`) |
+| Ngôn ngữ | Theo ngôn ngữ của app (service không có activity nên áp `AppCompatDelegate.getApplicationLocales()` thủ công; Android 13+ hệ thống tự áp) |
+| Icon nhỏ | `push_ic_notification` (vector đơn sắc, hình Pokéball) |
+| Ảnh | `imageUrl` qua Coil, giới hạn ~5 s; lỗi / quá hạn hoặc placeholder thì không có ảnh. Có ảnh: large icon + `BigPictureStyle` |
+| Hành vi | `autoCancel`, một notification id cố định (tin mới thay tin cũ), hiện cả khi app đang mở; bấm → deeplink `pokemon/{id}` (deeplinks.md §1, §3) |
 
 ### 1.3. List-detail (điện thoại gập / tablet)
 

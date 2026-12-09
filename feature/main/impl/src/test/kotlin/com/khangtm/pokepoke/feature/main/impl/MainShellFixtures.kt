@@ -44,7 +44,7 @@ const val CONTENT_TEXT = "content"
 
 @Composable
 fun ShellWithContent(navigator: Navigator, modifier: Modifier = Modifier) {
-    MainShell(navigator, testDestinations, modifier) {
+    MainShell(navigator, testDestinations, modifier = modifier) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(CONTENT_TEXT) }
     }
 }
