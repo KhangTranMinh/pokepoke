@@ -9,7 +9,9 @@ import com.khangtm.pokepoke.feature.auth.api.AuthState
 import com.khangtm.pokepoke.feature.auth.api.LoginNavKey
 import com.khangtm.pokepoke.feature.auth.api.LogoutUseCase
 import com.khangtm.pokepoke.feature.auth.api.ObserveAuthStateUseCase
+import com.khangtm.pokepoke.feature.auth.api.RefreshAccountUseCase
 import com.khangtm.pokepoke.feature.profile.api.ProfileNavKey
+import com.khangtm.pokepoke.feature.profile.api.SessionsNavKey
 import com.khangtm.pokepoke.feature.profile.impl.domain.AppLanguage
 import com.khangtm.pokepoke.feature.profile.impl.domain.GetAppLanguageUseCase
 import com.khangtm.pokepoke.feature.profile.impl.domain.GetAppVersionUseCase
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 internal class ProfileViewModel @Inject constructor(
     observeAuthState: ObserveAuthStateUseCase,
     private val logout: LogoutUseCase,
+    private val refreshAccount: RefreshAccountUseCase,
     getAppLanguage: GetAppLanguageUseCase,
     private val setAppLanguage: SetAppLanguageUseCase,
     getAppVersion: GetAppVersionUseCase,
@@ -48,6 +51,9 @@ internal class ProfileViewModel @Inject constructor(
     )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
+    /** The account was refreshed since the tab turned "signed in": the stored data changing must not refresh again. */
+    private var accountRefreshed = false
+
     init {
         viewModelScope.launch {
             observeAuthState().collect { result ->
@@ -56,13 +62,25 @@ internal class ProfileViewModel @Inject constructor(
                     is AppResult.Failure -> AuthState.LoggedOut
                 }
                 _uiState.update { it.copy(auth = auth) }
+                if (auth is AuthState.LoggedIn && !accountRefreshed) {
+                    accountRefreshed = true
+                    refreshAccountInBackground()
+                } else if (auth == AuthState.LoggedOut) {
+                    accountRefreshed = false
+                }
             }
         }
+    }
+
+    /** The stored name / email are shown meanwhile and kept on failure, so the result is not needed. */
+    private fun refreshAccountInBackground() {
+        viewModelScope.launch { refreshAccount() }
     }
 
     fun onAction(action: ProfileUiAction) {
         when (action) {
             ProfileUiAction.Login -> navigator.execute(NavRequest.Push(LoginNavKey(pending = null)))
+            ProfileUiAction.OpenSessions -> navigator.execute(NavRequest.Push(SessionsNavKey))
             ProfileUiAction.OpenLanguagePicker -> _uiState.update { it.copy(showLanguagePicker = true) }
             is ProfileUiAction.SelectLanguage -> selectLanguage(action.language)
             ProfileUiAction.DismissLanguagePicker -> _uiState.update { it.copy(showLanguagePicker = false) }

@@ -319,6 +319,7 @@ data class ProfileUiState(
 )
 sealed interface ProfileUiAction {
     data object Login : ProfileUiAction                 // Push(LoginNavKey(null))
+    data object OpenSessions : ProfileUiAction          // Push(SessionsNavKey) (T25e)
     data object OpenLanguagePicker : ProfileUiAction
     data class SelectLanguage(val language: AppLanguage) : ProfileUiAction
     data object DismissLanguagePicker : ProfileUiAction
@@ -329,8 +330,9 @@ sealed interface ProfileUiAction {
 }
 ```
 
-- ViewModel inject: `ObserveAuthStateUseCase`, `LogoutUseCase` (từ `auth:api`), `GetAppLanguageUseCase`, `SetAppLanguageUseCase`, `GetAppVersionUseCase` (internal), `Navigator`.
+- ViewModel inject: `ObserveAuthStateUseCase`, `LogoutUseCase`, `RefreshAccountUseCase` (từ `auth:api`), `GetAppLanguageUseCase`, `SetAppLanguageUseCase`, `GetAppVersionUseCase` (internal), `Navigator`.
 - Domain (internal): `GetAppLanguageUseCase(): AppResult<AppLanguage>`, `SetAppLanguageUseCase(language): AppResult<Unit>`, `GetAppVersionUseCase(): AppResult<AppVersion>` (từ `AppInfo`). Các use case này dùng thẳng `AppLocaleController` / `AppInfo` (không ném lỗi, layers.md §1) và trả `Success`.
+- Mỗi lần `auth` chuyển sang `LoggedIn` (cờ `accountRefreshed`, đặt lại khi `LoggedOut`; session đổi vì chính lần refresh không gọi lại) ViewModel gọi `refreshAccount()` ở nền, bỏ qua kết quả: lỗi thì vẫn hiện tên / email đã lưu (T25e).
 - `auth` = `observeAuthState()`: `Success(s)` → `s`; `Failure` → `LoggedOut`. `language` = `getAppLanguage()` (Failure → SYSTEM). `appVersion` = `"${name} (${code})"` (Failure → "").
 - SelectLanguage → `setAppLanguage(l)`: `Success` → `language = l`, đóng picker; `Failure(e)` → `message = UiMessage(R.string.profile_language_error)` "Couldn't change language." / "Không đổi được ngôn ngữ.".
 - `auth == null` → nội dung phần tài khoản hiện `LoadingState` nhỏ (cao 72.dp).
@@ -338,11 +340,38 @@ sealed interface ProfileUiAction {
 - Layout: `PokeTopAppBar(profile_title "Me"/"Tôi")`, nội dung `LazyColumn` rộng tối đa `maxContentWidth`:
   - LoggedIn: avatar tròn 72.dp nền `primaryContainer` chữ cái đầu `displayName` in hoa; `displayName` (titleLarge); `email` (bodyLarge, onSurfaceVariant); `profile_logged_in_at` "Signed in %1$s" / "Đăng nhập lúc %1$s" (format `DateFormat.getDateTimeInstance(MEDIUM, SHORT, locale hiện tại)`).
   - LoggedOut: `EmptyState(icon Person, profile_login_title "You're not signed in" / "Bạn chưa đăng nhập", actionText profile_login_action Sign in/Đăng nhập)` (không chiếm hết màn).
+  - LoggedIn: `PokeListItem(leadingIcon Lock, headline profile_sessions_title "Signed-in devices" / "Thiết bị đã đăng nhập", trailing mũi tên Forward, onClick OpenSessions)`.
   - `PokeListItem(leadingIcon Language, headline profile_language Language/Ngôn ngữ, supporting = tên ngôn ngữ hiện tại, onClick OpenLanguagePicker)`. Tên: `profile_language_system` "System default"/"Theo hệ thống", `profile_language_en` "English" (cả 2 ngôn ngữ), `profile_language_vi` "Tiếng Việt" (cả 2 ngôn ngữ).
   - `PokeListItem(leadingIcon Info, headline profile_version Version/Phiên bản, supporting = appVersion)`.
   - LoggedIn: `PokeSecondaryButton(profile_logout "Sign out"/"Đăng xuất")` màu error.
   - Dialog: `PokeRadioDialog` chọn ngôn ngữ; `PokeDialog(profile_logout_confirm_title "Sign out?"/"Đăng xuất?", profile_logout_confirm_message "Your favourites will be removed from this device." / "Danh sách yêu thích sẽ bị xóa khỏi thiết bị.")`.
-- Deeplink: `["me"]` → `ResetTo(listOf(ProfileNavKey))`.
+- Deeplink: `["me"]` → `ResetTo(listOf(ProfileNavKey))`; `["me","sessions"]` → `ResetTo(listOf(ProfileNavKey, SessionsNavKey))` (§7a).
+
+### 7a. Sessions — thiết bị đã đăng nhập (`:feature:profile:impl`, T25e)
+
+Key: `SessionsNavKey` (`profile:api`, `RequiresAuth`, **không** `FullScreen`: push trên tab Me nên thanh tab còn, Back về Me). Package `presentation/sessions`.
+
+```kotlin
+sealed interface SessionsContent { Loading; Error(error: AppError); Empty; Items(sessions: List<DeviceSession>) }
+data class SessionsUiState(
+    val content: SessionsContent = SessionsContent.Loading,
+    val confirmRevoke: DeviceSession? = null,   // dialog xác nhận
+    val revokingId: String? = null,             // DELETE đang chạy: hàng đó hiện spinner
+    val message: UiMessage? = null,
+)
+sealed interface SessionsUiAction {
+    data object Back; data object Retry
+    data class Revoke(val session: DeviceSession)   // phiên hiện tại bị bỏ qua; mở dialog
+    data object ConfirmRevoke; data object DismissRevoke; data object MessageShown
+}
+```
+
+- ViewModel inject: `GetSessionsUseCase`, `RevokeSessionUseCase`, `ObserveAuthStateUseCase` (từ `auth:api`), `Navigator`. Tải khi tạo; `Retry` → `Loading` rồi tải lại. Rỗng → `Empty`; `Failure` → `Error`.
+- `ConfirmRevoke`: đóng dialog, `revokingId = id` → `revokeSession(id)`. `Success` (kể cả `404 not_found`) → bỏ phiên đó khỏi list ngay rồi tải lại list từ server (im lặng: lỗi tải lại bỏ qua, list đã đúng); `Failure(e)` → `message = e.toUiMessage()`, list giữ nguyên.
+- `Back` → `navigator.goBack()`. Khi `observeAuthState` thành `LoggedOut` (vd. backend trả 401, interceptor đã đăng xuất cục bộ, T25c) → `ResetTo(listOf(ProfileNavKey))`.
+- Layout: `PokeTopAppBar(profile_sessions_title, onBack)`; `LazyColumn` rộng tối đa `maxContentWidth`, mỗi phiên một `PokeListItem`: headline `deviceName` (rỗng → `profile_sessions_unknown_device` "Unknown device" / "Thiết bị không rõ"), supporting `profile_sessions_last_active` "Last active %1$s" / "Hoạt động lần cuối %1$s" (`DateFormat.getDateTimeInstance(MEDIUM, SHORT, locale hiện tại)` của `lastUsedAt`, như "Signed in …"); trailing: phiên hiện tại = chữ `profile_sessions_this_device` "This device" / "Thiết bị này" (primary, không có nút); phiên khác = `PokeTextButton(profile_logout "Sign out" / "Đăng xuất")`, hoặc spinner khi `revokingId`. `Loading` = `LoadingState`; `Error` = `ErrorState` + Retry; `Empty` = `EmptyState(profile_sessions_empty "No signed-in devices" / "Chưa có thiết bị nào đăng nhập")`.
+- Dialog `PokeDialog`: title `profile_sessions_revoke_title` "Sign out %1$s?" / "Đăng xuất %1$s?", message `profile_sessions_revoke_message` "%1$s will need to sign in again." / "%1$s sẽ cần đăng nhập lại." (`%1$s` = tên thiết bị), confirm `profile_logout`, cancel `designsystem_cancel`.
+- Deeplink: `["me","sessions"]` (deeplinks.md §2).
 
 ---
 

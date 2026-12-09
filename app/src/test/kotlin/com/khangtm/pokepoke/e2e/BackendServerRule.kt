@@ -53,7 +53,7 @@ class BackendServerRule : ExternalResource() {
     private fun respond(request: RecordedRequest): MockResponse {
         val url = request.url
         val path = url.encodedPath
-        if (path.startsWith("/v1/me/")) return respondMe(request)
+        if (path == "/v1/me" || path.startsWith("/v1/me/")) return respondMe(request)
         when (path) {
             "/v1/auth/google" -> return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
                 .body(LOGIN_RESULT).build()
@@ -74,6 +74,10 @@ class BackendServerRule : ExternalResource() {
             return MockResponse.Builder().code(401).body("""{"error":{"code":"unauthorized","message":"x","requestId":"r"}}""").build()
         }
         val path = request.url.encodedPath
+        if (path == "/v1/me") {
+            return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+                .body("""{"id":"0190d0f2-aaaa","email":"ash@example.com","displayName":"Ash","emailVerified":true}""").build()
+        }
         if (path == "/v1/me/favourites") {
             val items = favouriteIds.joinToString(",") { id ->
                 """{"pokemon":${FAVOURITE_ITEMS.getValue(id)},"addedAt":"2026-12-0${favouriteIds.size - favouriteIds.indexOf(id)}T08:00:00Z"}"""

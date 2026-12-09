@@ -1,8 +1,9 @@
 package com.khangtm.pokepoke.e2e
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -147,7 +148,7 @@ class AppE2eTest : E2eTest() {
         scrollToText(string(R.string.profile_logout)).performClick()
         // The confirm dialog repeats the label; the dialog button is the last one.
         waitForText(string(R.string.profile_logout_confirm_title))
-        compose.onAllNodesWithText(string(R.string.profile_logout)).onLast().performClick()
+        compose.onNode(hasText(string(R.string.profile_logout)) and hasAnyAncestor(isDialog())).performClick()
         waitForText(string(R.string.profile_login_title))
         waitForLogoutToFinish()
 

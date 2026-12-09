@@ -8,7 +8,10 @@ import com.khangtm.pokepoke.core.common.flatMap
 import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
 import com.khangtm.pokepoke.core.network.toNetworkDataError
 import com.khangtm.pokepoke.core.securestorage.api.SecureStorageFactory
+import com.khangtm.pokepoke.feature.auth.api.DeviceSession
 import com.khangtm.pokepoke.feature.auth.api.Session
+import java.time.DateTimeException
+import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -27,6 +30,15 @@ internal interface AuthRepository {
 
     /** Removes the session from the storage and the memory cache. */
     suspend fun clearSession(): DataResult<Unit>
+
+    /** `GET v1/me`, then replaces the stored `email` / `displayName` (only while that same user is still signed in). */
+    suspend fun refreshAccount(): DataResult<Unit>
+
+    /** `GET v1/me/sessions`, in the server's order. */
+    suspend fun getSessions(): DataResult<List<DeviceSession>>
+
+    /** `DELETE v1/me/sessions/{id}`. */
+    suspend fun revokeSession(sessionId: String): DataResult<Unit>
 }
 
 internal class AuthRepositoryImpl @Inject constructor(
@@ -86,6 +98,40 @@ internal class AuthRepositoryImpl @Inject constructor(
             tokenCache.set(null)
             store.clear()
         }
+
+    /**
+     * Written only if the stored user is still the one the server answered for: a sign-out (or another account) that
+     * happened while the request was in flight must not get half a session back.
+     */
+    override suspend fun refreshAccount(): DataResult<Unit> =
+        dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { api.me() }.flatMap { user ->
+            dataResultOf({ DataError.Local.Write(it) }) {
+                if (store.get(KEY_USER_ID) == user.id) {
+                    store.put(KEY_EMAIL, user.email)
+                    store.put(KEY_DISPLAY_NAME, user.displayName)
+                }
+            }
+        }
+
+    override suspend fun getSessions(): DataResult<List<DeviceSession>> =
+        dataResultOf({ it.toSessionsError() }) {
+            api.sessions().items.map {
+                DeviceSession(
+                    id = it.id,
+                    deviceName = it.deviceName,
+                    createdAtEpochMillis = Instant.parse(it.createdAt).toEpochMilli(),
+                    lastUsedAtEpochMillis = Instant.parse(it.lastUsedAt).toEpochMilli(),
+                    isCurrent = it.current,
+                )
+            }
+        }
+
+    override suspend fun revokeSession(sessionId: String): DataResult<Unit> =
+        dataResultOf({ it.toSessionsError() }) { api.revokeSession(sessionId) }
+
+    /** A time that is not ISO-8601 is a bad response (`Parse`), not an unexpected crash. */
+    private fun Throwable.toSessionsError(): DataError =
+        if (this is DateTimeException) DataError.Network.Parse(this) else toNetworkDataError(errorCodeParser)
 
     private data class LoginData(val token: String, val expiresAt: String, val session: Session)
 

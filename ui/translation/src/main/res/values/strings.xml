@@ -77,6 +77,13 @@
     <string name="profile_logout_confirm_title">Sign out?</string>
     <string name="profile_logout_confirm_message">Your favourites will be removed from this device.</string>
     <string name="profile_logout_error">Signed out, but some data couldn\'t be cleared.</string>
+    <string name="profile_sessions_title">Signed-in devices</string>
+    <string name="profile_sessions_last_active">Last active %1$s</string>
+    <string name="profile_sessions_this_device">This device</string>
+    <string name="profile_sessions_unknown_device">Unknown device</string>
+    <string name="profile_sessions_empty">No signed-in devices</string>
+    <string name="profile_sessions_revoke_title">Sign out %1$s?</string>
+    <string name="profile_sessions_revoke_message">%1$s will need to sign in again.</string>
 
     <!-- details_ -->
     <string name="details_add_favourite">Add to favourites</string>
