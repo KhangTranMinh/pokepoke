@@ -6,6 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
+import com.khangtm.pokepoke.core.common.CrashReporter
+import com.khangtm.pokepoke.crash.KEY_LANGUAGE
+import com.khangtm.pokepoke.crash.logBackStackBreadcrumbs
+import com.khangtm.pokepoke.network.currentAppLanguage
+import kotlinx.coroutines.launch
 import com.khangtm.pokepoke.core.deeplink.DeepLinkDispatcher
 import com.khangtm.pokepoke.core.navigation.EntryProviderInstaller
 import com.khangtm.pokepoke.core.navigation.NavRequest
@@ -21,6 +27,7 @@ import javax.inject.Inject
 class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var navigator: Navigator
+    @Inject lateinit var crashReporter: CrashReporter
     @Inject lateinit var deepLinkDispatcher: DeepLinkDispatcher
     @Inject lateinit var destinations: Set<@JvmSuppressWildcards TopLevelDestination>
     @Inject lateinit var shellEffects: Set<@JvmSuppressWildcards ShellEffect>
@@ -31,6 +38,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState) // Hilt injects here
         splash.setKeepOnScreenCondition { navigator.backStack.isEmpty() }
         enableEdgeToEdge()
+
+        // A language change recreates the activity, so the key is refreshed here; breadcrumb = top NavKey name.
+        crashReporter.setKey(KEY_LANGUAGE, currentAppLanguage())
+        lifecycleScope.launch { logBackStackBreadcrumbs(navigator, crashReporter) }
 
         // The stack lives in the activity-retained component: it is empty on a cold start and after process death.
         // The deep link is only read from the launch intent, never again when the activity is restored.

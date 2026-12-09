@@ -397,7 +397,7 @@ Package `com.khangtm.pokepoke.debugtool`. Điều hướng nội bộ bằng bac
 
 | Screen | Nội dung |
 |---|---|
-| `DebugHome` | `PokeListItem` tới: Network log, Database, Storage, Secure storage, Deeplink tester; dòng thông tin app version |
+| `DebugHome` | `PokeListItem` tới: Network log, Database, Storage, Secure storage, Deeplink tester, Crash test; dòng thông tin app version. **Crash test** ném `RuntimeException("Crash test from the debug tool")` ngay (không phụ thuộc Firebase, T28): để kiểm bằng tay crash có lên Crashlytics không (chỉ có ở build `qa` / `stg` release gửi crash; `dev` và mọi bản debug tắt thu thập; `prodRelease` không có debugtool nên không có nút) |
 | `NetworkLogList` | Mới nhất trước: method, status (màu theo 2xx/4xx/5xx/lỗi), path, thời gian (ms), giờ. Ô lọc theo URL; nút Clear |
 | `NetworkLogDetail` | Tab Request / Response: URL, header, body (JSON pretty print, chọn được text, nút copy). Title top bar = `METHOD path` trên **một dòng**, quá dài thì cắt bằng `…` (`PokeTopAppBar`, designsystem.md); URL đầy đủ nằm ở thân màn hình |
 | `DatabaseList` | `context.databaseList()` bỏ `-journal`, `-wal`, `-shm` |

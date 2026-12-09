@@ -113,6 +113,21 @@ data class AppVersion(val name: String, val code: Long)
 interface AppInfo { val version: AppVersion }   // impl đọc PackageManager; Hilt binding trong core:common-android
 ```
 
+### 1.1. `CrashReporter` (T28)
+
+```kotlin
+package com.khangtm.pokepoke.core.common
+interface CrashReporter {
+    fun setKey(key: String, value: String)      // gắn vào mọi báo cáo sau; cùng key thì thay giá trị
+    fun log(message: String)                    // breadcrumb, hiện cùng báo cáo crash kế tiếp
+    fun recordNonFatal(throwable: Throwable)    // lỗi đã xử lý; chưa nơi nào gọi (T28)
+}
+// testFixtures: FakeCrashReporter (keys, logs, nonFatals). Không có Firebase trong :core:*, feature, business.
+```
+
+- `:app` (package `com.khangtm.pokepoke.crash`, `di/CrashModule`) cung cấp `@Singleton CrashReporter`: `FirebaseCrashReporter` khi `crashCollectionEnabled(BuildConfig.CRASHLYTICS_ENABLED, BuildConfig.DEBUG)` (cờ flavor bật **và** không phải debug), còn lại `NoOpCrashReporter`. `FirebaseCrashReporter` bật thu thập trong code (manifest để tắt) và bỏ qua mọi lời gọi khi `FirebaseApp` chưa khởi tạo (Robolectric).
+- Key: `flavor`, `versionName`, `versionCode` (đặt ở `PokePokeApplication.onCreate()`), `language` (`en` / `vi`, đặt ở `onCreate()` và mỗi lần `MainActivity` tạo lại). Breadcrumb: `logBackStackBreadcrumbs` ghi `screen: <tên class của NavKey trên cùng>` mỗi khi đổi, **không** kèm tham số (có thể chứa id). Không gửi dữ liệu cá nhân (username, token, nội dung request).
+
 `LoadState` (trạng thái hiển thị Loading / Content / Error) là kiểu của UI → nằm ở `ui:common` (designsystem.md §2).
 
 ## 2. `:core:network` và `:core:connectivity`

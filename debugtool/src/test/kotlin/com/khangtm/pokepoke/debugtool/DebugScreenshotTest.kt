@@ -54,7 +54,7 @@ private const val FRAME_MS = 16L
 
 class DebugScreenshot1Test : DebugScreenshotBase() {
     @Test
-    fun home() = capture("debug_home") { DebugHomeScreen("1.0.0", 1, onOpen = {}, onBack = {}) }
+    fun home() = capture("debug_home") { DebugHomeScreen("1.0.0", 1, onOpen = {}, onCrashTest = {}, onBack = {}) }
 
     @Test
     fun networkLog() = capture("debug_network_log") {

@@ -19,6 +19,7 @@ internal fun DebugHomeScreen(
     versionName: String,
     versionCode: Long,
     onOpen: (DebugScreen) -> Unit,
+    onCrashTest: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -29,6 +30,7 @@ internal fun DebugHomeScreen(
             HomeEntry(R.string.debugtool_home_storage, PokeIcons.Info) { onOpen(DebugScreen.StorageList) }
             HomeEntry(R.string.debugtool_home_secure_storage, PokeIcons.Lock) { onOpen(DebugScreen.SecureStorageList) }
             HomeEntry(R.string.debugtool_home_deeplink, PokeIcons.Forward) { onOpen(DebugScreen.DeeplinkTester) }
+            HomeEntry(R.string.debugtool_home_crash_test, PokeIcons.Info, onCrashTest)
             Text(
                 stringResource(R.string.debugtool_app_version, versionName, versionCode),
                 modifier = Modifier.padding(PokeSpacing.lg),

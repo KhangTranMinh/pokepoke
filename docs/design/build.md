@@ -49,6 +49,7 @@ googleid = "1.2.1"        # Sign in with Google cho Credential Manager (T25c; b�
 tink = "1.24.0"
 firebaseBom = "35.2.0"    # Firebase BoM (push FCM, T26; kiểm tra Maven 2026-12-09, bản stable mới nhất); firebase-messaging lấy version từ BoM
 googleServices = "4.6.0"  # plugin com.google.gms.google-services (T26; bản stable mới nhất 2026-12-09)
+firebaseCrashlyticsPlugin = "3.0.8"  # plugin com.google.firebase.crashlytics (T28; bản stable mới nhất 2026-12-09); thư viện firebase-crashlytics lấy version từ BoM
 
 # Test
 junit = "4.13.2"
@@ -98,8 +99,9 @@ Cột "Alias gợi ý" là alias trong catalog `pokepoke` hoặc `libs` — phâ
 | okhttp / okhttp-mockwebserver | `com.squareup.okhttp3:okhttp`, `mockwebserver3` |
 | coil-compose / coil-network-okhttp | `io.coil-kt.coil3:*` |
 | tink-android | `com.google.crypto.tink:tink-android` |
-| firebase-bom | `com.google.firebase:firebase-bom` (version `firebaseBom`; catalog `libs`, chỉ `:feature:push:impl` + test của `:app`, qua `platform(...)`) |
+| firebase-bom | `com.google.firebase:firebase-bom` (version `firebaseBom`; catalog `libs`, `:feature:push:impl` + `:app` (T28, cho Crashlytics), qua `platform(...)`) |
 | firebase-messaging | `com.google.firebase:firebase-messaging` (version từ BoM; catalog `libs`, chỉ `:feature:push:impl` + `testImplementation` của `:app`) |
+| firebase-crashlytics | `com.google.firebase:firebase-crashlytics` (version từ BoM; catalog `libs`, chỉ `:app`, T28) |
 | junit, androidx-test-junit, espresso-core, turbine, mockk, robolectric | như tên |
 | roborazzi / roborazzi-compose / roborazzi-junit-rule | `io.github.takahirom.roborazzi:*` |
 | konsist | `com.lemonappdev:konsist` — catalog `libs`, chỉ `:konsist` (`testImplementation`) |
@@ -122,6 +124,7 @@ Tất cả nằm trong `[plugins]` của catalog `pokepoke` (module dùng `pokep
 | kover | `org.jetbrains.kotlinx.kover` | kover |
 | roborazzi | `io.github.takahirom.roborazzi` | roborazzi |
 | google-services | `com.google.gms.google-services` | googleServices (catalog `libs`, mục `[plugins]`; khai báo `apply false` ở root và áp trực tiếp ở `:app`, **không** qua `build-logic`) |
+| firebase-crashlytics | `com.google.firebase.crashlytics` | firebaseCrashlyticsPlugin (catalog `libs`, mục `[plugins]`; `apply false` ở root, áp trực tiếp ở `:app`, **không** qua `build-logic`; T28) |
 | pokepoke-* | convention plugin (mục 3) | `unspecified` |
 
 ### 1.3. Xử lý khi combo version không build được (không hỏi lại, làm theo thứ tự)
@@ -142,7 +145,7 @@ Bảng version ở §1 / §1.1 / §1.2 vẫn là nguồn chuẩn cho **giá tr�
 |---|---|---|---|
 | `gradle/pokepoke.versions.toml` | `pokepoke` | Mọi thứ `build-logic` đọc hoặc tự thêm: version SDK / JVM (`compileSdk`, `compileSdkMinor`, `minSdk`, `targetSdk`, `jvm`); artifact Gradle plugin (AGP, KGP, compose compiler, KSP, Hilt, Room, Kover, Roborazzi) + `[plugins]` tương ứng + alias convention plugin `pokepoke-*`; thư viện plugin tự thêm (Compose BOM + ui / foundation / material3 / icons / tooling / test, hilt-android / compiler / testing, room-*, kotlinx-serialization-json, kotlinx-coroutines-core / test, lifecycle-runtime / viewmodel-compose, hilt-lifecycle-viewmodel-compose, navigation3-runtime, material3-adaptive*, junit, mockk, turbine, robolectric, androidx-test-junit, roborazzi*); `tomlj`; cùng họ version với các thư viện trên: `hilt-core`, `kotlinx-coroutines-android`, `androidx-navigation3-ui`, `androidx-lifecycle-viewmodel-navigation3` (để một version chỉ khai báo một lần) | `build-logic` (`Catalog.kt`, `build-logic/settings.gradle.kts`); module `:core:*` và module khác dùng trực tiếp khi cần (`pokepoke.junit`, `pokepoke.plugins.pokepoke.android.library`...) |
 | `gradle/core.versions.toml` | `coreLibs` | Thư viện ngoài của module `:core:*` (từ T15d, mục 11): `javax-inject`, `retrofit`, `retrofit-converter-kotlinx-serialization`, `okhttp`, `okhttp-mockwebserver`, `androidx-datastore-preferences`, `tink-android` | `core/**`; module khác khi cần (vd. `coreLibs.retrofit` ở `:business:data`). `build-logic` **không** đọc |
-| `gradle/libs.versions.toml` | `libs` | Thư viện riêng của app mà module tự khai báo: coil, startup, activity-compose, core-ktx, splashscreen, appcompat, credentials, credentials-play-services-auth, googleid, firebase-bom, firebase-messaging, plugin google-services, material3-navigation-suite, espresso, konsist | Module ngoài `:core:*` (`:ui:*`, `:business:*`, `:feature:*`, `:app`, `:debugtool`); `core/**` không dùng |
+| `gradle/libs.versions.toml` | `libs` | Thư viện riêng của app mà module tự khai báo: coil, startup, activity-compose, core-ktx, splashscreen, appcompat, credentials, credentials-play-services-auth, googleid, firebase-bom, firebase-messaging, firebase-crashlytics, plugin google-services, plugin firebase-crashlytics, material3-navigation-suite, espresso, konsist | Module ngoài `:core:*` (`:ui:*`, `:business:*`, `:feature:*`, `:app`, `:debugtool`); `core/**` không dùng |
 
 - **Mỗi artifact (`group:name`) nằm ở đúng một catalog** (kể cả cùng version): trùng → Gradle âm thầm chọn bản cao hơn, khó phát hiện. Test `CatalogConsistencyTest` trong `build-logic` đọc cả ba file (tomlj), fail nếu trùng `group:name` (library) hoặc trùng plugin id giữa hai file bất kỳ, nếu `version.ref` trỏ ngoài `[versions]` của chính file, hoặc nếu alias / version / plugin id mà convention plugin dùng không có trong `pokepoke.versions.toml`. Version tham chiếu (`version.ref`) chỉ trỏ tới `[versions]` **cùng file**.
 - Root `settings.gradle.kts` khai báo cả `pokepoke` và `coreLibs`: `versionCatalogs { create("pokepoke") { from(files("gradle/pokepoke.versions.toml")) }; create("coreLibs") { from(files("gradle/core.versions.toml")) } }` (`libs` vẫn được Gradle tự tạo từ `gradle/libs.versions.toml`).
@@ -324,6 +327,7 @@ Giá trị khác nhau giữa dev / qa / stg / prod (URL, cờ, secret) là **d�
 [common]                 # mọi flavor; flavor ghi đè key trùng tên (hiện để rỗng: BASE_URL khác nhau theo flavor)
 
 # PUSH_TOPIC = topic FCM của flavor (T26; backend api.md §10.1): `random-pokemon-<flavor>`, mỗi flavor một topic dù chung Firebase project.
+# CRASHLYTICS_ENABLED = cờ gửi crash lên Crashlytics (T28): dev = false, qa / stg / prod = true; chỉ có tác dụng ở build release (debug luôn tắt).
 # Deeplink theo môi trường (deeplinks.md §1). Tạm thời: dev / qa / stg gắn tên môi trường vào scheme và host
 # để cài song song không tranh link với nhau; prod giữ giá trị gốc.
 # GOOGLE_WEB_CLIENT_ID = Web client ID (không bí mật) của project Google Cloud: dev / qa / stg = `pokepoke2026`,
@@ -334,6 +338,7 @@ GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googl
 DEEPLINK_SCHEME = "pokepoke-dev"
 DEEPLINK_HOST = "dev.pokepoke.com"
 PUSH_TOPIC = "random-pokemon-dev"
+CRASHLYTICS_ENABLED = false
 
 [qa]
 BASE_URL = "https://pokepoke-qa.duckdns.org/"
@@ -341,6 +346,7 @@ GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googl
 DEEPLINK_SCHEME = "pokepoke-qa"
 DEEPLINK_HOST = "qa.pokepoke.com"
 PUSH_TOPIC = "random-pokemon-qa"
+CRASHLYTICS_ENABLED = true
 
 [stg]
 BASE_URL = "https://pokepoke-qa.duckdns.org/"     # stg dùng chung backend qa
@@ -348,6 +354,7 @@ GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googl
 DEEPLINK_SCHEME = "pokepoke-stg"
 DEEPLINK_HOST = "stg.pokepoke.com"
 PUSH_TOPIC = "random-pokemon-stg"
+CRASHLYTICS_ENABLED = true
 
 [prod]
 BASE_URL = "https://pokepoke-prod.duckdns.org/"
@@ -355,6 +362,7 @@ GOOGLE_WEB_CLIENT_ID = "702504399810-migqersqv7ipiuv8hc9a6mhhp8ff9tkv.apps.googl
 DEEPLINK_SCHEME = "pokepoke"
 DEEPLINK_HOST = "pokepoke.com"
 PUSH_TOPIC = "random-pokemon-prod"
+CRASHLYTICS_ENABLED = true
 ```
 
 ```toml
@@ -520,7 +528,7 @@ Mục tiêu: build `qaRelease` / `prodRelease` rồi tự đẩy APK cho tester 
 
 ### 12.1. App trên Firebase
 
-Hai Firebase project. Prod tách khỏi qa: tester, quyền và (sau này) Crashlytics / Analytics không lẫn nhau. `stg` (T15i) là **app thứ hai trong project của qa** (cùng khóa debug, cùng service account, nhóm tester riêng `stg`). `dev` là app thứ ba trong project của qa (từ T26, để nhận push); `dev` không phát hành.
+Hai Firebase project. Prod tách khỏi qa: tester, quyền và (sau này) Crashlytics / Analytics không lẫn nhau. `stg` (T15i) là **app thứ hai trong project của qa** (cùng khóa debug, cùng service account, nhóm tester riêng `stg`). `dev` là app thứ ba trong project của qa (từ T26, để nhận push); `dev` không phát hành. Crashlytics (T28) bật trong console của cả hai project.
 
 | Firebase project | Android app (package) | Variant phát hành | Khóa ký | SHA-1 | SHA-256 |
 |---|---|---|---|---|---|
@@ -534,6 +542,7 @@ Hai Firebase project. Prod tách khỏi qa: tester, quyền và (sau này) Crash
 - **Đổi khóa release thì phải cập nhật SHA của `pokepoke-prod`** (Firebase `pokepoke2026-prod` → Project settings → app → *Add fingerprint*) và cập nhật bảng trên.
 - **`qaDebug` / `prodDebug` không phát hành.** Từ T24 bản debug dùng chung package với bản release cùng flavor (`com.khangtm.pokepoke.qa`, `com.khangtm.pokepoke`) nên dùng chung app Firebase, không cần app riêng. Riêng prod: khóa debug khác khóa release, nên cần thêm SHA-1 của khóa debug vào app `com.khangtm.pokepoke` khi muốn Google Sign-In chạy trên `prodDebug` (việc của user).
 - **SDK Firebase (từ T26, FCM):** plugin `com.google.gms.google-services` (build.md §1.2) đọc `google-services.json` theo flavor, ưu tiên `app/src/<flavor>/` rồi tới `app/`: `app/google-services.json` của `pokepoke2026` (chứa app `.dev`, `.qa`, `.stg`) và `app/src/prod/google-services.json` của `pokepoke2026-prod` (app `com.khangtm.pokepoke`). Hai file **được commit** (API key trong đó không phải bí mật, đã nằm sẵn trong APK; giới hạn key ở Google Cloud Console). Thêm app Firebase mới (flavor mới) = tải lại file của project đó. Topic FCM theo flavor: `PUSH_TOPIC` ở §4b; backend gửi tin tới topic (backend docs/api.md §10).
+- **Crashlytics (từ T28):** plugin `com.google.firebase.crashlytics` + `firebase-crashlytics` (BoM) ở `:app`. Thu thập tắt trong manifest (`firebase_crashlytics_collection_enabled` = false); `FirebaseCrashReporter` bật lên trong code chỉ khi `BuildConfig.CRASHLYTICS_ENABLED` (§4b: dev = false) **và** build không phải debug, còn lại là `NoOpCrashReporter` (chọn ở `CrashModule`). Upload mapping R8 tắt mặc định (build local / CI không cần mạng), chỉ lane `distribute_*` bật (§12.6). Interface `CrashReporter` ở `:core:common-kotlin` (contracts.md §1).
 
 ### 12.2. Workflow `distribute-qa.yml` / `distribute-prod.yml` (từ T15h)
 
@@ -744,6 +753,7 @@ Logic phát hành nằm ở **một chỗ** (`fastlane/Fastfile`) và chạy gi�
 | `build` | private | `gradle(task: ...)` rồi kiểm tra APK tồn tại |
 | `upload` | private | in tóm tắt (vd. `qa · 1.0.0 (1) · a1b2c3d → nhóm qa`), rồi `firebase_app_distribution(app:, groups:, android_artifact_type: "APK", android_artifact_path:, release_notes_file:, service_credentials_file:)` |
 
+- **Mapping Crashlytics (T28):** lane `build` truyền `-PcrashlyticsMappingUpload=true`; `app/build.gradle.kts` đọc property này (mặc định `false`) vào `firebaseCrashlytics { mappingFileUploadEnabled }` của build type `release`. Chạy Gradle tay / CI (`ci.yml`) không truyền nên không upload và không cần mạng; bản `qaRelease` / `stgRelease` / `prodRelease` phát qua lane có mapping để crash đọc được tên class / dòng.
 - **`dry_run:true`** (mọi lane public): chạy hết, kể cả build và in tóm tắt, chỉ bỏ qua upload. Dùng để thử ở máy và cho DoD.
 - **Không hỏi xác nhận.** Gõ `distribute_qa` / `distribute_prod` đã là xác nhận; các check đã chặn mọi trường hợp phát sai; lane chạy cả trên CI, nơi không có ai trả lời. Thấy tóm tắt sai thì Ctrl+C.
 - Mọi lỗi dùng `UI.user_error!` với message rõ ràng, vd. "branch main nhưng version.properties là 1.0.0 (cần branch release/v1.0.0)".

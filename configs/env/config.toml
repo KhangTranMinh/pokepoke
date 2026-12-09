@@ -8,6 +8,7 @@
 # GOOGLE_WEB_CLIENT_ID = Web client ID (không bí mật) của project Google Cloud của môi trường: dev / qa / stg = `pokepoke2026`, prod = `pokepoke2026-prod`.
 # Là `serverClientId` của đăng nhập Google; phải có trong `GOOGLE_CLIENT_IDS` của backend.
 # PUSH_TOPIC = topic FCM của flavor (backend api.md §10.1; topic là của cả Firebase project nên mỗi flavor một hậu tố).
+# CRASHLYTICS_ENABLED = cờ gửi crash lên Firebase Crashlytics (T28): chỉ có tác dụng ở build release (debug luôn tắt); dev = false.
 # Deeplink theo môi trường (docs/design/deeplinks.md §1). Tạm thời dev / qa / stg gắn tên môi trường vào scheme và host
 # để các bản cài song song không tranh link với nhau; prod giữ giá trị gốc.
 [dev]
@@ -16,6 +17,7 @@ GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googl
 DEEPLINK_SCHEME = "pokepoke-dev"
 DEEPLINK_HOST = "dev.pokepoke.com"
 PUSH_TOPIC = "random-pokemon-dev"
+CRASHLYTICS_ENABLED = false
 
 [qa]
 BASE_URL = "https://pokepoke-qa.duckdns.org/"
@@ -23,6 +25,7 @@ GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googl
 DEEPLINK_SCHEME = "pokepoke-qa"
 DEEPLINK_HOST = "qa.pokepoke.com"
 PUSH_TOPIC = "random-pokemon-qa"
+CRASHLYTICS_ENABLED = true
 
 [stg]
 BASE_URL = "https://pokepoke-qa.duckdns.org/"
@@ -30,6 +33,7 @@ GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googl
 DEEPLINK_SCHEME = "pokepoke-stg"
 DEEPLINK_HOST = "stg.pokepoke.com"
 PUSH_TOPIC = "random-pokemon-stg"
+CRASHLYTICS_ENABLED = true
 
 [prod]
 BASE_URL = "https://pokepoke-prod.duckdns.org/"
@@ -37,3 +41,4 @@ GOOGLE_WEB_CLIENT_ID = "702504399810-migqersqv7ipiuv8hc9a6mhhp8ff9tkv.apps.googl
 DEEPLINK_SCHEME = "pokepoke"
 DEEPLINK_HOST = "pokepoke.com"
 PUSH_TOPIC = "random-pokemon-prod"
+CRASHLYTICS_ENABLED = true

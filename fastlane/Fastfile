@@ -205,7 +205,8 @@ platform :android do
 
   private_lane :build do |options|
     cfg = ENVS.fetch(options[:env])
-    gradle(task: cfg[:task], project_dir: ROOT, gradle_path: File.join(ROOT, "gradlew"), flags: "--stacktrace")
+    # Chỉ lane phát hành upload mapping R8 lên Crashlytics (mặc định tắt để build local / CI không cần mạng; build.md §12.6).
+    gradle(task: cfg[:task], project_dir: ROOT, gradle_path: File.join(ROOT, "gradlew"), flags: "--stacktrace -PcrashlyticsMappingUpload=true")
     apk = File.join(ROOT, cfg[:apk])
     UI.user_error!("Không thấy APK tại #{cfg[:apk]}") unless File.file?(apk)
   end
