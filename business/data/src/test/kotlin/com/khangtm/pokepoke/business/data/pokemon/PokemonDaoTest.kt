@@ -38,7 +38,7 @@ private class RoomStore(private val dao: PokemonDao, repository: PokemonReposito
     }
 
     suspend fun saveSummary(summary: PokemonSummary): DataResult<Unit> {
-        dao.saveSummary(summary.id, summary.name, summary.imageUrl)
+        dao.saveSummary(summary.id, summary.name, summary.imageUrl, summary.thumbnailUrl)
         return DataResult.Success(Unit)
     }
 
@@ -133,10 +133,10 @@ class PokemonDaoTest {
     }
 
     @Test
-    fun `saveList updates name and image of an existing pokemon`() = runTest {
+    fun `saveList updates name and images of an existing pokemon`() = runTest {
         val repository = createRepository()
         repository.saveList(listOf(a), offset = 0, totalCount = 1)
-        val renamed = a.copy(name = "bulba", imageUrl = "https://example.com/1.png")
+        val renamed = a.copy(name = "bulba", imageUrl = "https://example.com/1.png", thumbnailUrl = "https://example.com/t1.png")
         repository.saveList(listOf(renamed), offset = 0, totalCount = 1)
         assertEquals(listOf(renamed), repository.observeList(10).first().value())
     }
@@ -162,7 +162,7 @@ class PokemonDaoTest {
         val repository = createRepository()
         repository.saveDetail(PokemonFixtures.pikachuDetail)
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(10).first().value())
-        assertEquals(PokemonFixtures.pikachu, repository.observeByNameOrId("25").first().value())
+        assertEquals(listOf(PokemonFixtures.pikachu), repository.observeSearchLocal("25", 10).first().value())
     }
 
     @Test
@@ -184,7 +184,7 @@ class PokemonDaoTest {
         val repository = createRepository()
         repository.saveSummary(a)
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(10).first().value())
-        assertEquals(a, repository.observeByNameOrId("bulbasaur").first().value())
+        assertEquals(listOf(a), repository.observeSearchLocal("bulbasaur", 10).first().value())
     }
 
     @Test
@@ -223,36 +223,50 @@ class PokemonDaoTest {
     }
 
     @Test
-    fun `observeByNameOrId finds by number`() = runTest {
+    fun `observeSearchLocal finds by number`() = runTest {
         val repository = createRepository()
         repository.saveList(listOf(a, b), offset = 0, totalCount = 2)
-        assertEquals(b, repository.observeByNameOrId("2").first().value())
-        assertEquals(b, repository.observeByNameOrId(" 002 ").first().value())
+        assertEquals(listOf(b), repository.observeSearchLocal("2", 10).first().value())
+        assertEquals(listOf(b), repository.observeSearchLocal(" 002 ", 10).first().value())
     }
 
     @Test
-    fun `observeByNameOrId finds by name ignoring case and spaces`() = runTest {
+    fun `observeSearchLocal finds part of a name ignoring case and spaces ordered by id`() = runTest {
         val repository = createRepository()
-        repository.saveList(listOf(a, b), offset = 0, totalCount = 2)
-        assertEquals(b, repository.observeByNameOrId("  IvySaur ").first().value())
+        repository.saveList(listOf(c, a, b), offset = 0, totalCount = 3)
+        assertEquals(listOf(b), repository.observeSearchLocal("  IvySaur ", 10).first().value())
+        assertEquals(listOf(a, b, c), repository.observeSearchLocal("saur", 10).first().value())
+        assertEquals(listOf(a, b), repository.observeSearchLocal("saur", 2).first().value())
     }
 
     @Test
-    fun `observeByNameOrId finds hyphenated names`() = runTest {
+    fun `observeSearchLocal matches a name or an id number together`() = runTest {
+        val repository = createRepository()
+        // "2" is the id of ivysaur and a part of the name "p2".
+        val p2 = PokemonFixtures.summary(50, "p2")
+        repository.saveList(listOf(a, b, p2), offset = 0, totalCount = 3)
+        assertEquals(listOf(b, p2), repository.observeSearchLocal("2", 10).first().value())
+    }
+
+    @Test
+    fun `observeSearchLocal finds hyphenated names and treats percent and underscore literally`() = runTest {
         val repository = createRepository()
         repository.saveSummary(PokemonFixtures.mrMime)
-        assertEquals(PokemonFixtures.mrMime, repository.observeByNameOrId("mr-mime").first().value())
+        repository.saveSummary(a)
+        assertEquals(listOf(PokemonFixtures.mrMime), repository.observeSearchLocal("mr-mime", 10).first().value())
+        assertEquals(emptyList<PokemonSummary>(), repository.observeSearchLocal("%", 10).first().value())
+        assertEquals(emptyList<PokemonSummary>(), repository.observeSearchLocal("_", 10).first().value())
     }
 
     @Test
-    fun `observeByNameOrId with an unknown name or number fails with NotFound`() = runTest {
+    fun `observeSearchLocal with an unknown name or number is empty`() = runTest {
         val repository = createRepository()
         repository.saveList(listOf(a), offset = 0, totalCount = 1)
-        val notFound = DataResult.Failure(DataError.NotFound)
-        assertEquals(notFound, repository.observeByNameOrId("missingno").first())
-        assertEquals(notFound, repository.observeByNameOrId("999").first())
-        assertEquals(notFound, repository.observeByNameOrId("99999999999999999999").first())
-        assertEquals(notFound, repository.observeByNameOrId("   ").first())
+        val none = emptyList<PokemonSummary>()
+        assertEquals(none, repository.observeSearchLocal("missingno", 10).first().value())
+        assertEquals(none, repository.observeSearchLocal("999", 10).first().value())
+        assertEquals(none, repository.observeSearchLocal("99999999999999999999", 10).first().value())
+        assertEquals(none, repository.observeSearchLocal("   ", 10).first().value())
     }
 
     @Test
@@ -277,8 +291,6 @@ class PokemonDaoTest {
 /** The DAO tests never reach the network. */
 internal object FailingPokemonApi : PokemonApi {
     override suspend fun list(offset: Int, limit: Int): PokemonListDto = error("not used")
-    override suspend fun pokemonBasic(idOrName: String): PokemonBasicDto = error("not used")
-    override suspend fun pokemonDetail(id: Int): PokemonDto = error("not used")
-    override suspend fun species(id: Int): SpeciesDto = error("not used")
-    override suspend fun evolutionChain(id: Int): EvolutionChainDto = error("not used")
+    override suspend fun detail(id: Int): PokemonDetailDto = error("not used")
+    override suspend fun search(query: String, limit: Int): PokemonSearchDto = error("not used")
 }

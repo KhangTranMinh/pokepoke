@@ -18,8 +18,11 @@ interface PokemonRepository {
 
     fun observeDetail(id: Int): Flow<DataResult<PokemonDetail>>
 
-    /** [query] is normalized (trim, lowercase). All digits → matched by id; anything else → matched by name. */
-    fun observeByNameOrId(query: String): Flow<DataResult<PokemonSummary>>
+    /**
+     * Offline search over the stored Pokémon: [query] (normalized: trim, lowercase) is part of the name, or all digits
+     * and equal to the id. Ordered by id, at most [limit]; empty when nothing matches.
+     */
+    fun observeSearchLocal(query: String, limit: Int): Flow<DataResult<List<PokemonSummary>>>
 
     /** Keeps the order of [ids]; ids missing from storage are skipped. */
     fun observeSummaries(ids: List<Int>): Flow<DataResult<List<PokemonSummary>>>
@@ -31,11 +34,12 @@ interface PokemonRepository {
     suspend fun refreshPage(offset: Int, limit: Int): DataResult<Unit>
 
     /**
-     * [query] is normalized. Fetches one Pokémon by name / id and saves its summary (keeps the list position, never
-     * touches detail). 404 → `Failure(NotFound)`.
+     * [query] is normalized. Fuzzy search on the server: saves the summary of every result (keeps list positions,
+     * never touches detail) and returns the ids in the server's rank order (empty = nothing found). Read them with
+     * [observeSummaries].
      */
-    suspend fun refreshByNameOrId(query: String): DataResult<Unit>
+    suspend fun refreshSearch(query: String): DataResult<List<Int>>
 
-    /** Fetches the detail (pokemon → species → evolution-chain) and saves summary + detail in one transaction. */
+    /** Fetches the merged detail (one request) and saves summary + detail in one transaction. */
     suspend fun refreshDetail(id: Int): DataResult<Unit>
 }

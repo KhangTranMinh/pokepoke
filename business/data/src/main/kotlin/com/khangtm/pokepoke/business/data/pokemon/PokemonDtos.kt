@@ -1,72 +1,54 @@
 package com.khangtm.pokepoke.business.data.pokemon
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Backend `PokemonItem`. The backend's `types` are not used by the app (Details has the full list). */
 @Serializable
-internal data class PokemonDto(
+internal data class PokemonItemDto(
     val id: Int,
     val name: String,
-    val height: Int,
-    val weight: Int,
-    @SerialName("base_experience") val baseExperience: Int? = null,
-    val types: List<TypeSlotDto>,
-    val abilities: List<AbilitySlotDto>,
+    val imageUrl: String,
+    val thumbnailUrl: String,
+)
+
+@Serializable
+internal data class PokemonListDto(val total: Int, val items: List<PokemonItemDto>)
+
+@Serializable
+internal data class PokemonSearchDto(val items: List<PokemonItemDto>)
+
+@Serializable
+internal data class PokemonDetailDto(
+    val id: Int,
+    val name: String,
+    val imageUrl: String,
+    val thumbnailUrl: String,
+    val heightDecimeters: Int,
+    val weightHectograms: Int,
+    val baseExperience: Int? = null,
+    val types: List<String>,
+    val abilities: List<AbilityDto>,
     val stats: List<StatDto>,
-    val sprites: SpritesDto,
-    val species: NamedResourceDto,
+    val evolutionChain: EvolutionNodeDto,
 )
 
 @Serializable
-internal data class PokemonListDto(val count: Int, val results: List<NamedResourceDto>)
+internal data class AbilityDto(val name: String, val isHidden: Boolean)
 
 @Serializable
-internal data class NamedResourceDto(val name: String, val url: String)
+internal data class StatDto(val name: String, val baseValue: Int)
 
+/** Recursive evolution tree; [condition] is null at the root. */
 @Serializable
-internal data class PokemonBasicDto(val id: Int, val name: String)
-
-@Serializable
-internal data class TypeSlotDto(val slot: Int, val type: NamedResourceDto)
-
-@Serializable
-internal data class AbilitySlotDto(
-    val slot: Int,
-    @SerialName("is_hidden") val isHidden: Boolean,
-    val ability: NamedResourceDto,
+internal data class EvolutionNodeDto(
+    val pokemon: PokemonItemDto,
+    val condition: EvolutionConditionDto? = null,
+    val evolvesTo: List<EvolutionNodeDto> = emptyList(),
 )
 
 @Serializable
-internal data class StatDto(@SerialName("base_stat") val baseStat: Int, val stat: NamedResourceDto)
-
-@Serializable
-internal data class SpritesDto(val other: OtherSpritesDto? = null)
-
-@Serializable
-internal data class OtherSpritesDto(@SerialName("official-artwork") val officialArtwork: ArtworkDto? = null)
-
-@Serializable
-internal data class ArtworkDto(@SerialName("front_default") val frontDefault: String? = null)
-
-@Serializable
-internal data class SpeciesDto(@SerialName("evolution_chain") val evolutionChain: UrlDto)
-
-@Serializable
-internal data class UrlDto(val url: String)
-
-@Serializable
-internal data class EvolutionChainDto(val chain: ChainLinkDto)
-
-@Serializable
-internal data class ChainLinkDto(
-    val species: NamedResourceDto,
-    @SerialName("evolution_details") val evolutionDetails: List<EvolutionDetailDto> = emptyList(),
-    @SerialName("evolves_to") val evolvesTo: List<ChainLinkDto> = emptyList(),
-)
-
-@Serializable
-internal data class EvolutionDetailDto(
-    val trigger: NamedResourceDto,
-    @SerialName("min_level") val minLevel: Int? = null,
-    val item: NamedResourceDto? = null,
+internal data class EvolutionConditionDto(
+    val trigger: String,
+    val minLevel: Int? = null,
+    val item: String? = null,
 )

@@ -34,7 +34,7 @@ feature/<x>/impl/src/main/kotlin/com/khangtm/pokepoke/feature/<x>/impl/
 ### 1.1. `:app`
 
 - `PokePokeApplication` (`@HiltAndroidApp`, implements `SingletonImageLoader.Factory`): Coil `ImageLoader` với `OkHttpNetworkFetcherFactory` dùng **OkHttpClient riêng** (không có interceptor debug), `crossfade(true)`.
-- Hilt module của app: `@BaseUrl` = `BuildConfig.BASE_URL` (theo flavor, sinh từ `configs/env/config.toml`, build.md §4b; hiện `[common]` = `"https://pokeapi.co/api/v2/"`), `DeepLinkConfig(setOf(BuildConfig.DEEPLINK_SCHEME), setOf(BuildConfig.DEEPLINK_HOST))` (theo flavor, deeplinks.md §1).
+- Hilt module của app: `@BaseUrl` = `BuildConfig.BASE_URL` (theo flavor, sinh từ `configs/env/config.toml`, build.md §4b; mỗi flavor một backend Pokepoke: `dev` = `https://pokepoke-dev.duckdns.org/`, `qa` và `stg` = `https://pokepoke-qa.duckdns.org/`, `prod` = `https://pokepoke-prod.duckdns.org/`; path API có tiền tố `v1/`), `DeepLinkConfig(setOf(BuildConfig.DEEPLINK_SCHEME), setOf(BuildConfig.DEEPLINK_HOST))` (theo flavor, deeplinks.md §1).
 - `MainActivity : AppCompatActivity` (`@AndroidEntryPoint`; AppCompat cần để đổi ngôn ngữ trên Android 11–12):
   - `installSplashScreen().setKeepOnScreenCondition { navigator.backStack.isEmpty() }`, `enableEdgeToEdge()`.
   - `savedInstanceState == null && navigator.backStack.isEmpty()`: nếu `intent.data != null` → `deepLinkDispatcher.dispatch(uri)`; nếu không có hoặc dispatch trả `false` → `navigator.execute(ResetTo(listOf(HomeNavKey)))`.
@@ -148,7 +148,7 @@ Key: `HomeNavKey` (tab order 0, label `home_tab` Home/Trang chủ, icon Home).
 
 ### 4.1. Dữ liệu
 
-Không có `data/`, `domain/`. Dùng `ObservePokemonListUseCase`, `LoadPokemonPageUseCase`, `SearchPokemonUseCase`, `PageResult`, `SearchOutcome`, `POKEMON_PAGE_SIZE` của `:business:domain` (contracts.md §8.1; API / DTO / mapper ở `:business:data`, §8.2). Test ViewModel: fake use case bằng lambda.
+Không có `data/`, `domain/`. Dùng `ObservePokemonListUseCase`, `LoadPokemonPageUseCase`, `SearchPokemonUseCase`, `PageResult`, `SearchOutcome`, `POKEMON_PAGE_SIZE` của `:business:domain` (contracts.md §8.1; API / DTO / mapper ở `:business:data`, §8.2; dữ liệu từ backend Pokepoke). Test ViewModel: fake use case bằng lambda.
 
 ### 4.2. State / action
 
@@ -194,15 +194,15 @@ ViewModel inject: `ObservePokemonListUseCase`, `LoadPokemonPageUseCase`, `Search
 - **Refresh**: `isRefreshing = true` → `loadPokemonPage(0)`: `Success(p)` → áp `p` (nếu `p.isOffline` thêm `message = UiMessage(R.string.ui_offline_banner)`); `Failure(e)` → `message = e.toUiMessage()`. Cuối cùng `isRefreshing = false`.
 - **ReachEnd** (bỏ qua nếu `loadMore` là Loading/EndReached hoặc `initialLoad != Done`) / **RetryLoadMore**: `loadMore = Loading` → `loadPokemonPage(visibleCount)`: `Success(p)` → áp `p`; `Failure(e)` → `loadMore = Error(e)`.
 - **QueryChanged**: cập nhật query; query rỗng (sau trim) → như ClearSearch.
-- **SubmitSearch** (query sau trim không rỗng): `isActive = true`, `result = Loading` → `searchPokemon(query)`: `Success(SearchOutcome.Found(p, offline))` → `Found(p, offline)`; `Success(SearchOutcome.NotFound)` → `NotFound`; `Failure(e)` → `Error(e)`.
+- **SubmitSearch** (query sau trim không rỗng): `isActive = true`, `result = Loading` → `searchPokemon(query)`: `Success(SearchOutcome.Found(items, offline))` → `Found(items, offline)` (`items`: danh sách kết quả tìm gần đúng, theo thứ tự xếp hạng của server; offline theo id); `Success(SearchOutcome.NotFound)` → `NotFound`; `Failure(e)` → `Error(e)`.
 - **ClearSearch**: `search = SearchUiState()` (về list hiện tại, giữ nguyên vị trí scroll).
 - **OpenDetails**: theo screens §1.3.
 
 ### 4.4. Layout
 
-- `Scaffold` + `SnackbarHost`. Phía trên: `PokeSearchField` (placeholder `home_search_hint` "Search by name or number" / "Tìm theo tên hoặc số"), padding `lg`. Có `isOffline` → `OfflineBanner` dưới search.
-- Search active: thay list bằng kết quả — `Loading` → `LoadingState`; `Found` → một `MediaCard` (rộng tối đa 240.dp); `NotFound` → `EmptyState(home_search_not_found "No Pokémon named \"%1$s\"" / "Không có Pokémon nào tên \"%1$s\"")`; `Error` → `ErrorState(onRetry = SubmitSearch)`. Back hệ thống khi search active → ClearSearch (`BackHandler`).
-- List: `PullToRefreshBox` + `LazyVerticalGrid(GridCells.Adaptive(gridMinCellWidth))`, mỗi item `MediaCard(title = displayName, overline = displayId, imageUrl)`, footer full span `LoadMoreFooter`. Gửi `ReachEnd` khi item cuối cùng hiển thị có index ≥ `items.size - 6`.
+- `Scaffold` + `SnackbarHost`. Phía trên: `PokeSearchField` (placeholder `home_search_hint` "Search by name or number" / "Tìm theo tên hoặc số"), padding `lg`. Có `isOffline` (list) hoặc kết quả search đọc từ cache (`Found.isOffline`) → `OfflineBanner` dưới search.
+- Search active: thay list bằng kết quả — `Loading` → `LoadingState`; `Found` → `LazyVerticalGrid` y hệt list (cùng `GridCells.Adaptive`, cùng `MediaCard`; không phân trang, không pull-to-refresh); `NotFound` → `EmptyState(home_search_not_found "No Pokémon named \"%1$s\"" / "Không có Pokémon nào tên \"%1$s\"")`; `Error` → `ErrorState(onRetry = SubmitSearch)`. Back hệ thống khi search active → ClearSearch (`BackHandler`).
+- List: `PullToRefreshBox` + `LazyVerticalGrid(GridCells.Adaptive(gridMinCellWidth))`, mỗi item `MediaCard(title = displayName, overline = displayId, imageUrl = thumbnailUrl)`, footer full span `LoadMoreFooter`. Gửi `ReachEnd` khi item cuối cùng hiển thị có index ≥ `items.size - 6`.
 - `initialLoad`: Loading → `LoadingState`; Error → `ErrorState(onRetry = Retry)`.
 
 ### 4.5. Deeplink
@@ -217,7 +217,7 @@ Key: `DetailsNavKey(pokemonId)` (`RequiresAuth`).
 
 ### 5.1. Dữ liệu
 
-Không có `data/`, `domain/`. Dùng `ObservePokemonDetailUseCase` (`:business:domain`, contracts.md §8.1; 3 API pokemon → species → evolution-chain + mapper ở `:business:data`, §8.2) và `ObserveIsFavouriteUseCase`, `ToggleFavouriteUseCase` (`:business:domain`, §8b).
+Không có `data/`, `domain/`. Dùng `ObservePokemonDetailUseCase` (`:business:domain`, contracts.md §8.1; một request detail gộp + mapper ở `:business:data`, §8.2) và `ObserveIsFavouriteUseCase`, `ToggleFavouriteUseCase` (`:business:domain`, §8b).
 
 ### 5.2. State / action
 

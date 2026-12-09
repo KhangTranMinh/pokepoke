@@ -105,7 +105,7 @@ versionCode=200
 
 ```
 :app                              ← single Activity, gom DI / entries / interceptors / deeplink handlers,
-                                    cấu hình Coil, base URL PokeAPI, locales_config
+                                    cấu hình Coil, base URL backend Pokepoke theo flavor, locales_config
 :build-logic (included)
 
 # Core — chỉ hạ tầng generic, dùng chung cho project khác, sẽ publish (build.md §11): chỉ phụ thuộc core
@@ -130,7 +130,7 @@ versionCode=200
                                     pokemon/: PokemonSummary/Detail..., PokemonRepository, use case list / page / search / detail
                                     favourite/: FavouritePokemon, FavouriteRepository, use case observe / isFavourite / toggle / remove / clear
 :business:data                    ← (Android, mọi thứ internal, chỉ :app phụ thuộc) cài đặt repository
-                                    pokemon/: PokeAPI (Retrofit, DTO, mapper) + Room cache (SSOT); favourite/: Room DB (chỉ id + thời điểm thêm)
+                                    pokemon/: backend Pokepoke (Retrofit, DTO, mapper) + Room cache (SSOT); favourite/: Room DB (chỉ id + thời điểm thêm)
 
 # Feature
 :feature:onboarding:api / :impl   ← tự lưu flag "đã xem onboarding" (qua core:storage)
@@ -202,21 +202,21 @@ Phụ thuộc giữa các feature:
 
 ```
 :business:domain   (feature chỉ thấy module này)
-  model:   PokemonSummary(id, name, imageUrl), PokemonDetail(...), EvolutionStage(...), PokemonFormat
+  model:   PokemonSummary(id, name, imageUrl, thumbnailUrl), PokemonDetail(...), EvolutionStage(...), PokemonFormat
   PokemonRepository (interface; DataResult / Flow<DataResult>):
-    observeList(limit), observeTotalCount(), observeDetail(id), observeByNameOrId(query), observeSummaries(ids)
-    refreshPage(offset, limit), refreshByNameOrId(query), refreshDetail(id)      ← network → lưu
+    observeList(limit), observeTotalCount(), observeDetail(id), observeSearchLocal(query, limit), observeSummaries(ids)
+    refreshPage(offset, limit), refreshSearch(query): ids, refreshDetail(id)      ← network → lưu
   use case: ObservePokemonList, LoadPokemonPage, SearchPokemon, ObservePokemonDetail (network-first, mục 5.2)
   (chữ ký đầy đủ: design/contracts.md §8.1)
 
 :business:data     (internal, chỉ :app phụ thuộc)
-  PokemonApi (Retrofit), DTO, mapper DTO → model, PokemonImageUrls (mục 5.3)
+  PokemonApi (Retrofit), DTO, mapper DTO → model (ảnh: URL tuyệt đối từ backend, mục 5.3)
   Room DB, entity, luật merge; PokemonRepositoryImpl                (design/contracts.md §8.2)
 ```
 
 - Feature gọi use case của `:business:domain`; không biết API, DTO, Room. ViewModel không biết repository (mục 7.1).
 - **Luật merge do `:business:data` nắm:** lưu list chỉ upsert `name` / `position`, không ghi đè dữ liệu detail; lưu detail không làm mất `position` của list. Có unit test riêng.
-- Lưu cột `position` (thứ tự trong API) để sắp xếp list — không sắp theo `id` vì PokeAPI có các form id 10001+ ở cuối danh sách.
+- Lưu cột `position` (thứ tự trong API) để sắp xếp list — không sắp theo `id` vì backend giữ thứ tự PokeAPI, có các form id 10001+ ở cuối danh sách.
 - Upsert theo `id`, không xóa rồi ghi lại. Không xóa cache khi logout (dữ liệu public).
 
 ### 5.2. Chiến lược tải: network-first, cache khi không có network
@@ -229,7 +229,7 @@ load():
   if NetworkMonitor.isOnline == false      → dùng cache ngay (không chờ timeout)
   else fetch → save vào storage (DataResult)
        Failure(Network.NoConnection | Timeout) → dùng cache
-       Failure khác (HTTP 4xx/5xx, parse)      → Error (riêng search: 404 → kết quả "không tìm thấy", không phải lỗi)
+       Failure khác (HTTP 4xx/5xx, parse)      → Error (riêng search: rỗng / 404 / 400 invalid_parameter → kết quả "không tìm thấy", không phải lỗi)
   bắt đầu đọc storage → emit Content(data, isOffline)
   không có dữ liệu trong cache                 → Error(NoConnection) + retry
 ```
@@ -239,11 +239,9 @@ load():
 - `NetworkMonitor` (trong `core:connectivity`): `isOnline: Flow<Boolean>` dựa trên `ConnectivityManager`. Fake trong `testFixtures`.
 - Logic này viết một lần dạng helper generic trong `core:common-kotlin` (`runNetworkFirst`, `networkFirst`); **use case của `:business:domain`** gọi helper với `fetch = repository.refresh…`, `observe = repository.observe…`. Unit test riêng cho helper.
 
-### 5.3. URL ảnh: `PokemonImageUrls.kt`
+### 5.3. URL ảnh: do backend trả
 
-- API list chỉ trả `name` + `url`: **id** tách từ `url` (`.../pokemon/25/` → 25); **ảnh** dựng theo quy ước repo sprites của PokeAPI (vd. `.../sprites/pokemon/other/official-artwork/{id}.png`).
-- Toàn bộ quy ước này nằm trong **một file duy nhất** `data/pokemon/.../PokemonImageUrls.kt` (`internal`): `fun artworkUrl(id: Int): String`, và hàm tách id từ `url`. Đổi quy ước chỉ sửa một chỗ.
-- Có unit test riêng trong `:business:data`.
+- Mỗi `PokemonItem` của backend có sẵn `imageUrl` (artwork lớn, header Details) và `thumbnailUrl` (list / grid / favourite / cây tiến hóa), là URL tuyệt đối thuộc server này, cache lâu được; ảnh chưa sẵn sàng thì URL là `/images/placeholder.png` và tự đổi khi có ảnh thật. App không còn dựng URL ảnh hay tách id từ URL (đã bỏ `PokemonImageUrls`, T25b).
 
 ### 5.4. Danh sách (tab Home) — không dùng thư viện Paging
 
@@ -260,21 +258,20 @@ HomeViewModel:
 
 - Tăng `visibleCount` **sau khi** trang đã được lưu → list cập nhật một lần, không nhảy.
 - Trong lúc tải trang tiếp: loading ở cuối list. Offline và cache có đủ trang đó → hiện từ cache; không có → dòng lỗi + retry ở cuối list.
-- Hết dữ liệu: dựa vào `count` trong response API (`refreshPage` lưu cùng trang); `visibleCount >= totalCount` thì ngừng.
+- Hết dữ liệu: dựa vào `total` trong response API (`refreshPage` lưu cùng trang); `visibleCount >= totalCount` thì ngừng.
 - Đang tải một trang thì bỏ qua các lần `onReachEnd` tiếp theo.
-- List item hiển thị: **#id, tên, ảnh** (dựng theo mục 5.3).
+- List item hiển thị: **#id, tên, ảnh** (`thumbnailUrl`, mục 5.3).
 
-### 5.5. Search — tìm chính xác
+### 5.5. Search — tìm gần đúng (backend)
 
-API không hỗ trợ fuzzy search → chỉ tìm **chính xác**:
-- Nhập tên hoặc id → chuẩn hóa (trim, lowercase) → gọi `/pokemon/{name|id}` theo mục 5.2.
-- Tìm thấy → `refreshByNameOrId` lưu summary → kết quả **đọc từ storage** (`observeByNameOrId`). Toàn bộ trong `SearchPokemonUseCase` (`:business:domain`).
-- 404 → trạng thái "không tìm thấy". Offline → tìm chính xác trong storage.
-- Tắt search → quay về list hiện tại.
+- Nhập tên / một phần tên / id → chuẩn hóa (trim, lowercase) → `GET v1/pokemon/search?q&limit=20`: server tìm gần đúng (chịu gõ sai, vd. `pikahcu` → Pikachu) và xếp hạng; trả nhiều kết quả.
+- `refreshSearch` lưu summary của các kết quả (không đổi vị trí list) và trả id theo thứ tự server → kết quả **đọc từ storage** (`observeSummaries(ids)`). Toàn bộ trong `SearchPokemonUseCase` (`:business:domain`).
+- Không có kết quả / 404 / `400 invalid_parameter` → "không tìm thấy". Offline (hoặc timeout) → tìm trong storage: tên chứa query hoặc id bằng query, sắp theo id; không có gì → lỗi không có mạng.
+- Home hiện kết quả bằng grid như list. Tắt search → quay về list hiện tại.
 
 ### 5.6. Details — có cache
 
-- `:business:data` (`refreshDetail`) gọi `/pokemon/{id}`, `/pokemon-species/{id}`, `/evolution-chain/{id}` → map → lưu, theo mục 5.2 (`ObservePokemonDetailUseCase` ở `:business:domain`).
+- `:business:data` (`refreshDetail`) gọi `GET v1/pokemon/{id}` (detail gộp, một request, gồm cả cây tiến hóa) → map → lưu, theo mục 5.2 (`ObservePokemonDetailUseCase` ở `:business:domain`).
 - UI đọc `observeDetail(id)` (qua use case) sau khi fetch xong / xác nhận offline. Offline mà chưa có cache → màn lỗi + retry.
 
 ### 5.7. Favourite
@@ -445,7 +442,7 @@ Chuỗi giao diện nằm ở `:ui:translation` (mục 9a); việc đổi ngôn 
 
 | Loại module / layer | Loại test |
 |---|---|
-| ViewModel (fake use case) / UseCase (fake repository) / mapper / `PokemonImageUrls` / helper `networkFirst` | Unit test: JUnit, MockK, Turbine, coroutines-test |
+| ViewModel (fake use case) / UseCase (fake repository) / mapper / helper `networkFirst` | Unit test: JUnit, MockK, Turbine, coroutines-test |
 | Repository gọi API (`:business:data`) | MockWebServer (DTO parsing, dịch từng loại lỗi → `DataError`) |
 | Module có Room (`:business:data`) | DAO + luật merge với in-memory DB (Robolectric) |
 | UI (`impl`, `designsystem`, `ui`, `debugtool`) | Compose UI test (Robolectric), screenshot test (Roborazzi) trên các state mẫu |
@@ -488,9 +485,9 @@ Chuỗi giao diện nằm ở `:ui:translation` (mục 9a); việc đổi ngôn 
 - [x] Team Core sở hữu `core:*`, `business:*`, `build-logic`, `debugtool`; các team Feature sở hữu `feature:*`.
 - [x] Network-first: fetch trước, chỉ dùng cache khi xác nhận không có network; UI cập nhật một lần.
 - [x] List không dùng thư viện Paging; giới hạn ở tầng view.
-- [x] Search chính xác (tên / id).
+- [x] Search gần đúng do backend xử lý (từ T25b; trước đó là tìm chính xác trên PokeAPI).
 - [x] Cache list + details trong Room; ảnh cache bằng Coil khi hiển thị.
-- [x] Ảnh list dựng theo quy ước, logic nằm trong `PokemonImageUrls.kt`.
+- [x] URL ảnh (`imageUrl` / `thumbnailUrl`) do backend trả (từ T25b; trước đó dựng theo quy ước PokeAPI trong `PokemonImageUrls.kt`).
 - [x] Mỗi screen: 1 `UiState` + 1 `UiAction`; root phụ thuộc ViewModel, UI còn lại stateless & preview được.
 - [x] Single Activity.
 - [x] Core tách `api`/`impl` theo mục 4.3: tách `storage`, `securestorage`; không tách `network`, `connectivity`, `navigation`, `deeplink`, `designsystem`, `ui`, `testing`; `common` tách theo nền tảng.

@@ -3,10 +3,11 @@ package com.khangtm.pokepoke.business.domain.pokemon
 /** Sample data for tests. */
 object PokemonFixtures {
 
-    private const val ARTWORK_BASE_URL =
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
+    /** Same URLs as the real backend samples in `:business:data` test resources (dev host). */
+    private const val IMAGE_BASE_URL = "https://pokepoke-dev.duckdns.org/images/"
 
-    fun summary(id: Int, name: String): PokemonSummary = PokemonSummary(id, name, "$ARTWORK_BASE_URL$id.png")
+    fun summary(id: Int, name: String): PokemonSummary =
+        PokemonSummary(id, name, "${IMAGE_BASE_URL}artwork/$id.png", "${IMAGE_BASE_URL}thumb/$id.png")
 
     val bulbasaur = summary(1, "bulbasaur")
     val ivysaur = summary(2, "ivysaur")

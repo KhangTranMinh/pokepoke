@@ -12,8 +12,8 @@ import com.khangtm.pokepoke.ui.designsystem.PokeTheme
 
 /** Sample states shared by the previews and the screenshot tests. */
 internal object FavouriteSamples {
-    // An empty `imageUrl` keeps previews and screenshots free of network access.
-    private fun pokemon(id: Int, name: String) = PokemonSummary(id, name, "")
+    // Empty image urls keep previews and screenshots free of network access.
+    private fun pokemon(id: Int, name: String) = PokemonSummary(id, name, "", "")
 
     val items = listOf(
         pokemon(25, "pikachu"), pokemon(6, "charizard"), pokemon(1, "bulbasaur"), pokemon(7, "squirtle"),

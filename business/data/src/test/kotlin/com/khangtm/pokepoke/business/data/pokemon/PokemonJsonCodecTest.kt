@@ -37,7 +37,7 @@ class PokemonJsonCodecTest {
         assertEquals(listOf(PokemonType.UNKNOWN), codec.decodeTypes("[\"shadow\"]"))
         assertEquals(StatType.UNKNOWN, codec.decodeStats("[{\"type\":\"accuracy\",\"baseValue\":1}]").single().type)
         val stage = codec.decodeEvolution(
-            "{\"pokemon\":{\"id\":1,\"name\":\"a\",\"imageUrl\":\"u\"}," +
+            "{\"pokemon\":{\"id\":1,\"name\":\"a\",\"imageUrl\":\"u\",\"thumbnailUrl\":\"t\"}," +
                 "\"condition\":{\"trigger\":\"SPIN\",\"minLevel\":null,\"item\":null},\"evolvesTo\":[],\"extra\":1}",
         )
         assertEquals(EvolutionTrigger.OTHER, stage.condition?.trigger)

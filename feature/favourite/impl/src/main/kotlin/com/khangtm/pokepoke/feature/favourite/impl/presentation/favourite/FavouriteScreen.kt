@@ -87,7 +87,7 @@ private fun FavouriteGrid(items: List<PokemonSummary>, onAction: (FavouriteUiAct
             MediaCard(
                 title = PokemonFormat.displayName(pokemon.name),
                 overline = PokemonFormat.displayId(pokemon.id),
-                imageUrl = pokemon.imageUrl,
+                imageUrl = pokemon.thumbnailUrl,
                 onClick = { onAction(FavouriteUiAction.OpenDetails(pokemon.id)) },
                 action = {
                     IconButton(onClick = { onAction(FavouriteUiAction.Remove(pokemon.id)) }) {

@@ -1,6 +1,6 @@
 # Poke Poke
 
-Ứng dụng Android hiển thị thông tin Pokémon (thông tin, hình ảnh, kỹ năng, các cấp độ tiến hóa) từ [PokeAPI](https://fallendeity.github.io/pokeapi.co/). Kotlin, Jetpack Compose, Navigation 3, Hilt, Room, Roborazzi.
+Ứng dụng Android hiển thị thông tin Pokémon (thông tin, hình ảnh, kỹ năng, các cấp độ tiến hóa) từ backend riêng `pokepoke-backend` (lấy dữ liệu từ [PokeAPI](https://fallendeity.github.io/pokeapi.co/)). Kotlin, Jetpack Compose, Navigation 3, Hilt, Room, Roborazzi.
 
 ## Tính năng
 

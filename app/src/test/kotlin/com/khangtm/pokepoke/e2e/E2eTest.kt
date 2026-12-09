@@ -59,7 +59,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
  * Base of the end-to-end tests of `:app` (docs/tasks.md T22): the real [MainActivity] with every Hilt module of the
- * app, running on Robolectric. Only the network is replaced ([PokeApiServerRule] for `@BaseUrl`, a failing client for
+ * app, running on Robolectric. Only the network is replaced ([BackendServerRule] for `@BaseUrl`, a failing client for
  * images). Storage, Room, DataStore, Tink and navigation are the production ones.
  */
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
@@ -68,7 +68,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class E2eTest {
 
-    private val server = PokeApiServerRule()
+    private val server = BackendServerRule()
     private val hilt = HiltAndroidRule(this)
     protected val compose: ComposeTestRule = createEmptyComposeRule()
 

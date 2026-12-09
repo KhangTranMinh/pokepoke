@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [PokemonEntity::class, PokemonDetailEntity::class, ListMetaEntity::class],
-    version = 1,
+    version = 2,
 )
 internal abstract class PokemonDatabase : RoomDatabase() {
     abstract fun pokemonDao(): PokemonDao

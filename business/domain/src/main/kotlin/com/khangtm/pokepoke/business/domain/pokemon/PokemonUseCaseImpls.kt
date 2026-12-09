@@ -57,33 +57,52 @@ internal class SearchPokemonUseCaseImpl @Inject constructor(
     override suspend fun invoke(query: String): AppResult<SearchOutcome> {
         val normalized = query.trim().lowercase()
         if (normalized.isEmpty()) return AppResult.Success(SearchOutcome.NotFound)
-        val outcome = runNetworkFirst({ true }) { repository.refreshByNameOrId(normalized) }
-        return when (outcome) {
-            FetchOutcome.Fetched -> readFound(normalized, isOffline = false)
-            FetchOutcome.Offline -> when (val read = repository.observeByNameOrId(normalized).first()) {
-                is DataResult.Success -> AppResult.Success(SearchOutcome.Found(read.value, isOffline = true))
-                // The cache has no such Pokémon, but offline we cannot know whether it exists.
-                is DataResult.Failure ->
-                    if (read.error == DataError.NotFound) {
-                        AppResult.Failure(AppError.NoConnection)
+        return when (val refreshed = repository.refreshSearch(normalized)) {
+            is DataResult.Success ->
+                if (refreshed.value.isEmpty()) AppResult.Success(SearchOutcome.NotFound) else readRanked(refreshed.value)
+            is DataResult.Failure -> when (val error = refreshed.error) {
+                // Confirmed offline or too slow: use the cache (same rule as `runNetworkFirst`).
+                DataError.Network.NoConnection, DataError.Network.Timeout -> readOffline(normalized)
+                DataError.NotFound -> AppResult.Success(SearchOutcome.NotFound)
+                // A query the backend does not accept (e.g. punctuation) cannot match anything.
+                is DataError.Network.Http ->
+                    if (error.code == HTTP_BAD_REQUEST && error.errorCode == INVALID_PARAMETER) {
+                        AppResult.Success(SearchOutcome.NotFound)
                     } else {
-                        AppResult.Failure(read.error.toAppError())
+                        AppResult.Failure(error.toAppError())
                     }
+                else -> AppResult.Failure(error.toAppError())
             }
-            is FetchOutcome.Failed ->
-                if (outcome.error == DataError.NotFound) {
-                    AppResult.Success(SearchOutcome.NotFound)
-                } else {
-                    AppResult.Failure(outcome.error.toAppError())
-                }
         }
     }
 
-    private suspend fun readFound(query: String, isOffline: Boolean): AppResult<SearchOutcome> =
-        when (val read = repository.observeByNameOrId(query).first()) {
-            is DataResult.Success -> AppResult.Success(SearchOutcome.Found(read.value, isOffline))
+    private suspend fun readRanked(ids: List<Int>): AppResult<SearchOutcome> =
+        when (val read = repository.observeSummaries(ids).first()) {
+            is DataResult.Success ->
+                if (read.value.isEmpty()) {
+                    AppResult.Success(SearchOutcome.NotFound)
+                } else {
+                    AppResult.Success(SearchOutcome.Found(read.value, isOffline = false))
+                }
             is DataResult.Failure -> AppResult.Failure(read.error.toAppError())
         }
+
+    private suspend fun readOffline(query: String): AppResult<SearchOutcome> =
+        when (val read = repository.observeSearchLocal(query, POKEMON_SEARCH_LIMIT).first()) {
+            is DataResult.Success ->
+                if (read.value.isEmpty()) {
+                    // Nothing cached matches, but offline we cannot know whether the server has something.
+                    AppResult.Failure(AppError.NoConnection)
+                } else {
+                    AppResult.Success(SearchOutcome.Found(read.value, isOffline = true))
+                }
+            is DataResult.Failure -> AppResult.Failure(read.error.toAppError())
+        }
+
+    private companion object {
+        const val HTTP_BAD_REQUEST = 400
+        const val INVALID_PARAMETER = "invalid_parameter"
+    }
 }
 
 internal class ObservePokemonDetailUseCaseImpl @Inject constructor(

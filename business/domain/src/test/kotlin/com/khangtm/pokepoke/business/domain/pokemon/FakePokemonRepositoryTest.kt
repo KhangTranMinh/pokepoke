@@ -84,7 +84,7 @@ class FakePokemonRepositoryTest {
         val repository = fakeWithServer()
         repository.refreshDetail(25)
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(10).first().value())
-        assertEquals(PokemonFixtures.pikachu, repository.observeByNameOrId("25").first().value())
+        assertEquals(listOf(PokemonFixtures.pikachu), repository.observeSearchLocal("25", 10).first().value())
     }
 
     @Test
@@ -96,36 +96,43 @@ class FakePokemonRepositoryTest {
     }
 
     @Test
-    fun `refreshByNameOrId stores the summary without a list position`() = runTest {
+    fun `refreshSearch stores the summaries without a list position and returns the ids`() = runTest {
         val repository = fakeWithServer()
-        assertEquals(success, repository.refreshByNameOrId("pikachu"))
-        assertEquals(PokemonFixtures.pikachu, repository.observeByNameOrId("pikachu").first().value())
+        assertEquals(DataResult.Success(listOf(25)), repository.refreshSearch("pikachu"))
+        assertEquals(listOf(PokemonFixtures.pikachu), repository.observeSummaries(listOf(25)).first().value())
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(10).first().value())
-        assertEquals(success, repository.refreshByNameOrId(" 2 "))
-        assertEquals(b, repository.observeByNameOrId("2").first().value())
+        assertEquals(DataResult.Success(listOf(2)), repository.refreshSearch(" 2 "))
     }
 
     @Test
-    fun `refreshByNameOrId keeps the list position and the detail`() = runTest {
+    fun `refreshSearch returns the fixed server ranking when one is set`() = runTest {
+        val repository = fakeWithServer()
+        repository.serverSearch = mapOf("pikahcu" to listOf(PokemonFixtures.pikachu, PokemonFixtures.raichu))
+        assertEquals(DataResult.Success(listOf(25, 26)), repository.refreshSearch("pikahcu"))
+        assertEquals(
+            listOf(PokemonFixtures.raichu, PokemonFixtures.pikachu),
+            repository.observeSummaries(listOf(26, 25)).first().value(),
+        )
+    }
+
+    @Test
+    fun `refreshSearch keeps the list position and the detail`() = runTest {
         val repository = fakeWithServer()
         repository.seedList(listOf(a), offset = 0, totalCount = 3)
         repository.seedDetail(PokemonFixtures.bulbasaurDetail)
-        repository.refreshByNameOrId("bulbasaur")
+        repository.refreshSearch("bulbasaur")
         assertEquals(listOf(a), repository.observeList(10).first().value())
         assertEquals(PokemonFixtures.bulbasaurDetail, repository.observeDetail(1).first().value())
     }
 
     @Test
-    fun `refresh of something missing on the server fails with NotFound and stores nothing`() = runTest {
+    fun `search of something missing on the server is empty and a missing detail is NotFound`() = runTest {
         val repository = fakeWithServer()
-        val notFound = DataResult.Failure(DataError.NotFound)
-        assertEquals(notFound, repository.refreshByNameOrId("missingno"))
-        assertEquals(notFound, repository.refreshByNameOrId("999"))
-        assertEquals(notFound, repository.refreshByNameOrId("99999999999999999999"))
-        assertEquals(notFound, repository.refreshByNameOrId("  "))
-        assertEquals(notFound, repository.refreshDetail(404))
-        assertEquals(notFound, repository.observeByNameOrId("missingno").first())
-        assertEquals(5, repository.refreshCalls)
+        assertEquals(DataResult.Success(emptyList<Int>()), repository.refreshSearch("missingno"))
+        assertEquals(DataResult.Success(emptyList<Int>()), repository.refreshSearch("  "))
+        assertEquals(DataResult.Failure(DataError.NotFound), repository.refreshDetail(404))
+        assertEquals(emptyList<PokemonSummary>(), repository.observeSearchLocal("missingno", 10).first().value())
+        assertEquals(3, repository.refreshCalls)
     }
 
     @Test
@@ -136,7 +143,7 @@ class FakePokemonRepositoryTest {
         val failure = DataResult.Failure(DataError.Network.NoConnection)
 
         assertEquals(failure, repository.refreshPage(0, 20))
-        assertEquals(failure, repository.refreshByNameOrId("pikachu"))
+        assertEquals(failure, repository.refreshSearch("pikachu"))
         assertEquals(failure, repository.refreshDetail(1))
 
         assertEquals(3, repository.refreshCalls)
@@ -156,26 +163,28 @@ class FakePokemonRepositoryTest {
         assertEquals(failure, repository.observeList(10).first())
         assertEquals(failure, repository.observeTotalCount().first())
         assertEquals(failure, repository.observeDetail(1).first())
-        assertEquals(failure, repository.observeByNameOrId("1").first())
+        assertEquals(failure, repository.observeSearchLocal("1", 10).first())
         assertEquals(failure, repository.observeSummaries(listOf(1)).first())
         assertEquals(failure, repository.refreshPage(0, 20))
-        assertEquals(failure, repository.refreshByNameOrId("bulbasaur"))
+        assertEquals(failure, repository.refreshSearch("bulbasaur"))
         assertEquals(failure, repository.refreshDetail(1))
 
         repository.failWith = null
         assertEquals(DataResult.Success(emptyList<PokemonSummary>()), repository.observeList(10).first())
-        assertEquals(DataResult.Failure(DataError.NotFound), repository.observeByNameOrId("1").first())
+        assertEquals(DataResult.Success(emptyList<PokemonSummary>()), repository.observeSearchLocal("1", 10).first())
     }
 
     @Test
-    fun `observeByNameOrId finds by number or name ignoring case and spaces`() = runTest {
+    fun `observeSearchLocal matches part of the name or the id, ordered by id and limited`() = runTest {
         val repository = FakePokemonRepository()
         repository.seedSummary(PokemonFixtures.mrMime)
-        repository.seedList(listOf(a, b), offset = 0, totalCount = 2)
-        assertEquals(b, repository.observeByNameOrId(" 002 ").first().value())
-        assertEquals(b, repository.observeByNameOrId("  IvySaur ").first().value())
-        assertEquals(PokemonFixtures.mrMime, repository.observeByNameOrId("mr-mime").first().value())
-        assertEquals(DataResult.Failure(DataError.NotFound), repository.observeByNameOrId("   ").first())
+        repository.seedList(listOf(b, a), offset = 0, totalCount = 2)
+        assertEquals(listOf(b), repository.observeSearchLocal(" 002 ", 10).first().value())
+        assertEquals(listOf(b), repository.observeSearchLocal("  IvySaur ", 10).first().value())
+        assertEquals(listOf(a, b), repository.observeSearchLocal("saur", 10).first().value())
+        assertEquals(listOf(a), repository.observeSearchLocal("saur", 1).first().value())
+        assertEquals(listOf(PokemonFixtures.mrMime), repository.observeSearchLocal("mr-mime", 10).first().value())
+        assertEquals(emptyList<PokemonSummary>(), repository.observeSearchLocal("   ", 10).first().value())
     }
 
     @Test

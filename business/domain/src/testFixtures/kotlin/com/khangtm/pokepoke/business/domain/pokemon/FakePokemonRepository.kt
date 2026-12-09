@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.update
  *
  * - Fake server: set [serverList] / [serverDetails]; `refresh*` copy from it into the fake storage
  *   (not on the server → `Failure(NotFound)`).
+ * - Search: `refreshSearch` returns [serverSearch] for the exact query when present, otherwise the known Pokémon whose
+ *   name contains the query (or whose id equals it), in id order.
  * - [refreshError] (not null) makes every `refresh*` return that failure and leaves the storage unchanged.
  * - [failWith] (not null) makes every function return that failure.
  * - `seed*` write the storage directly; [refreshCalls] counts `refresh*` calls (including failed ones).
@@ -32,6 +34,9 @@ class FakePokemonRepository : PokemonRepository {
 
     /** Pokémon of the fake server, in API list order. */
     var serverList: List<PokemonSummary> = emptyList()
+
+    /** Fixed search results of the fake server by normalized query (ranked); other queries use a name match. */
+    var serverSearch: Map<String, List<PokemonSummary>> = emptyMap()
 
     /** Details of the fake server, by id. */
     var serverDetails: Map<Int, PokemonDetail> = emptyMap()
@@ -107,16 +112,14 @@ class FakePokemonRepository : PokemonRepository {
         s.details[id]?.let { detail -> summary?.let { detail.copy(summary = it) } }.orNotFound()
     }
 
-    override fun observeByNameOrId(query: String): Flow<DataResult<PokemonSummary>> {
+    override fun observeSearchLocal(query: String, limit: Int): Flow<DataResult<List<PokemonSummary>>> =
+        observe { s -> DataResult.Success(s.summaries.values.matching(query).take(limit)) }
+
+    private fun Collection<PokemonSummary>.matching(query: String): List<PokemonSummary> {
         val normalized = query.trim().lowercase()
-        val isId = normalized.isNotEmpty() && normalized.all { it in '0'..'9' }
-        return observe { s ->
-            if (isId) {
-                normalized.toIntOrNull()?.let { s.summaries[it] }.orNotFound()
-            } else {
-                s.summaries.values.firstOrNull { it.name == normalized }.orNotFound()
-            }
-        }
+        if (normalized.isEmpty()) return emptyList()
+        val id = normalized.takeIf { q -> q.all { it in '0'..'9' } }?.toIntOrNull()
+        return filter { normalized in it.name || it.id == id }.sortedBy { it.id }
     }
 
     override fun observeSummaries(ids: List<Int>): Flow<DataResult<List<PokemonSummary>>> = observe { s ->
@@ -128,16 +131,15 @@ class FakePokemonRepository : PokemonRepository {
         DataResult.Success(state.value.withList(items, offset, serverList.size))
     }
 
-    override suspend fun refreshByNameOrId(query: String): DataResult<Unit> = refresh {
+    override suspend fun refreshSearch(query: String): DataResult<List<Int>> {
+        refreshCalls++
+        failWith?.let { return DataResult.Failure(it) }
+        refreshError?.let { return DataResult.Failure(it) }
         val normalized = query.trim().lowercase()
-        val isId = normalized.isNotEmpty() && normalized.all { it in '0'..'9' }
-        val known = serverList + serverDetails.values.map { it.summary }
-        val found = if (isId) {
-            normalized.toIntOrNull()?.let { id -> known.firstOrNull { it.id == id } }
-        } else {
-            known.firstOrNull { it.name == normalized }
-        }
-        found?.let { DataResult.Success(state.value.withSummary(it)) } ?: DataResult.Failure(DataError.NotFound)
+        val found = serverSearch[normalized]
+            ?: (serverList + serverDetails.values.map { it.summary }).distinctBy { it.id }.matching(normalized)
+        state.update { s -> found.fold(s) { acc, item -> acc.withSummary(item) } }
+        return DataResult.Success(found.map { it.id })
     }
 
     override suspend fun refreshDetail(id: Int): DataResult<Unit> = refresh {

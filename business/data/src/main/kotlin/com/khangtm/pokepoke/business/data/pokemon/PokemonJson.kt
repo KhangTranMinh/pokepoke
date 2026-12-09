@@ -21,7 +21,7 @@ internal data class AbilityJson(val name: String, val isHidden: Boolean)
 internal data class StatJson(val type: String, val baseValue: Int)
 
 @Serializable
-internal data class SummaryJson(val id: Int, val name: String, val imageUrl: String)
+internal data class SummaryJson(val id: Int, val name: String, val imageUrl: String, val thumbnailUrl: String)
 
 @Serializable
 internal data class ConditionJson(val trigger: String, val minLevel: Int?, val item: String?)
@@ -65,13 +65,13 @@ internal class PokemonJsonCodec(private val json: Json = Json { ignoreUnknownKey
         json.decodeFromString(StageJson.serializer(), text).toModel()
 
     private fun EvolutionStage.toJson(): StageJson = StageJson(
-        pokemon = SummaryJson(pokemon.id, pokemon.name, pokemon.imageUrl),
+        pokemon = SummaryJson(pokemon.id, pokemon.name, pokemon.imageUrl, pokemon.thumbnailUrl),
         condition = condition?.let { ConditionJson(it.trigger.name, it.minLevel, it.item) },
         evolvesTo = evolvesTo.map { it.toJson() },
     )
 
     private fun StageJson.toModel(): EvolutionStage = EvolutionStage(
-        pokemon = PokemonSummary(pokemon.id, pokemon.name, pokemon.imageUrl),
+        pokemon = PokemonSummary(pokemon.id, pokemon.name, pokemon.imageUrl, pokemon.thumbnailUrl),
         condition = condition?.let {
             EvolutionCondition(
                 trigger = EvolutionTrigger.entries.firstOrNull { trigger -> trigger.name == it.trigger }
