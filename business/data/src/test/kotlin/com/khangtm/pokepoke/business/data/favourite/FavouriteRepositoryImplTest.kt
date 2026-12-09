@@ -5,15 +5,27 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.khangtm.pokepoke.business.data.favourite.db.FavouriteDatabase
+import com.khangtm.pokepoke.business.data.network.BackendErrorCodeParser
+import com.khangtm.pokepoke.business.data.pokemon.PokemonJsonSamples
+import com.khangtm.pokepoke.business.data.pokemon.createInMemoryDatabase
+import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDatabase
+import com.khangtm.pokepoke.business.domain.pokemon.PokemonFixtures
 import com.khangtm.pokepoke.business.domain.favourite.FavouriteEntry
 import com.khangtm.pokepoke.core.common.DataError
 import com.khangtm.pokepoke.core.common.DataResult
+import com.khangtm.pokepoke.core.connectivity.FakeNetworkMonitor
+import com.khangtm.pokepoke.core.network.create
+import com.khangtm.pokepoke.core.network.createTestApiServiceFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.QueueDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -25,7 +37,10 @@ import org.robolectric.RobolectricTestRunner
 class FavouriteRepositoryImplTest {
 
     private lateinit var database: FavouriteDatabase
+    private lateinit var pokemonDatabase: PokemonDatabase
+    private lateinit var server: MockWebServer
     private lateinit var repository: FavouriteRepositoryImpl
+    private val monitor = FakeNetworkMonitor(online = true)
 
     @Before
     fun setUp() {
@@ -33,13 +48,39 @@ class FavouriteRepositoryImplTest {
             ApplicationProvider.getApplicationContext<Context>(),
             FavouriteDatabase::class.java,
         ).allowMainThreadQueries().build()
-        repository = FavouriteRepositoryImpl(database.favouriteDao(), UnconfinedTestDispatcher())
+        pokemonDatabase = createInMemoryDatabase()
+        // Without a queued response the backend answers 204, which is what PUT / DELETE get on success.
+        server = MockWebServer().apply {
+            dispatcher = QueueDispatcher().apply { setFailFast(MockResponse.Builder().code(204).build()) }
+            start()
+        }
+        val api = createTestApiServiceFactory(server.url("/").toString()).create<FavouriteApi>()
+        repository = FavouriteRepositoryImpl(
+            api,
+            database.favouriteDao(),
+            pokemonDatabase.pokemonDao(),
+            monitor,
+            BackendErrorCodeParser(),
+            UnconfinedTestDispatcher(),
+        )
     }
 
     @After
     fun tearDown() {
         database.close()
+        pokemonDatabase.close()
+        server.close()
     }
+
+    private fun respond(code: Int, body: String = "") {
+        server.enqueue(MockResponse.Builder().code(code).body(body).build())
+    }
+
+    private fun error(code: Int, errorCode: String) =
+        respond(code, """{"error":{"code":"$errorCode","message":"x","requestId":"r1"}}""")
+
+    private fun requests() = generateSequence { server.takeRequest(timeout = 0, unit = java.util.concurrent.TimeUnit.MILLISECONDS) }
+        .map { it.method + " " + it.url.encodedPath }.toList()
 
     private fun <T> DataResult<T>.value(): T = when (this) {
         is DataResult.Success -> value
@@ -155,5 +196,169 @@ class FavouriteRepositoryImplTest {
         listOf(repository.toggle(1), repository.remove(1), repository.clear()).forEach { result ->
             assertTrue("Expected Local.Write but was $result", result is DataResult.Failure && result.error is DataError.Local.Write)
         }
+    }
+
+    // --- Sync with the server (T25d) -----------------------------------------------------------------------
+
+    private suspend fun cachedSummaries() =
+        pokemonDatabase.pokemonDao().observeByIds(listOf(1, 25, 133)).first().map { it.id }.sorted()
+
+    @Test
+    fun `refresh replaces the table with the server list and keeps the server addedAt`() = runTest {
+        add(133)
+        server.takeRequest()
+        respond(200, PokemonJsonSamples.text("backend_favourites.json"))
+
+        assertEquals(DataResult.Success(Unit), repository.refresh())
+
+        val entries = repository.observeFavourites().first().value()
+        assertEquals(listOf(25, 1), entries.map { it.pokemonId })
+        assertEquals(1_796_205_600_000L, entries[0].addedAtEpochMillis)
+        assertEquals(1_796_112_000_500L, entries[1].addedAtEpochMillis)
+        assertEquals("GET /v1/me/favourites", requests().single())
+    }
+
+    @Test
+    fun `refresh saves the summaries into the pokemon cache without a list position`() = runTest {
+        respond(200, PokemonJsonSamples.text("backend_favourites.json"))
+        repository.refresh()
+
+        assertEquals(listOf(1, 25), cachedSummaries())
+        val pokemon = pokemonDatabase.pokemonDao().observeByIds(listOf(25)).first().single()
+        assertEquals(PokemonFixtures.pikachu.name, pokemon.name)
+        assertEquals(PokemonFixtures.pikachu.thumbnailUrl, pokemon.thumbnailUrl)
+        assertNull(pokemon.listPosition)
+        assertEquals(emptyList<Int>(), pokemonDatabase.pokemonDao().observeList(10).first().map { it.id })
+    }
+
+    @Test
+    fun `refresh keeps the list position of a Pokemon that is already in the cache`() = runTest {
+        pokemonDatabase.pokemonDao().saveList(listOf(PokemonFixtures.pikachu.let { com.khangtm.pokepoke.business.data.pokemon.db.PokemonEntity(it.id, "old", it.imageUrl, it.thumbnailUrl, null) }), offset = 3, totalCount = 10)
+        respond(200, PokemonJsonSamples.text("backend_favourites.json"))
+        repository.refresh()
+
+        val row = pokemonDatabase.pokemonDao().observeByIds(listOf(25)).first().single()
+        assertEquals(3, row.listPosition)
+        assertEquals("pikachu", row.name)
+    }
+
+    @Test
+    fun `refresh with an empty server list empties the table`() = runTest {
+        add(1)
+        respond(200, """{"items":[]}""")
+        assertEquals(DataResult.Success(Unit), repository.refresh())
+        assertEquals(emptyList<Int>(), ids())
+    }
+
+    @Test
+    fun `refresh offline fails at once without a request and changes nothing`() = runTest {
+        add(1)
+        val before = server.requestCount
+        monitor.online = false
+        assertEquals(DataResult.Failure(DataError.Network.NoConnection), repository.refresh())
+        assertEquals(before, server.requestCount)
+        assertEquals(listOf(1), ids())
+    }
+
+    @Test
+    fun `refresh errors keep the cache and map like every network error`() = runTest {
+        add(1)
+        error(429, "rate_limited")
+        assertEquals(DataResult.Failure(DataError.Network.Http(429, "rate_limited")), repository.refresh())
+        error(401, "unauthorized")
+        assertEquals(DataResult.Failure(DataError.Network.Http(401, "unauthorized")), repository.refresh())
+        respond(200, "not json")
+        assertTrue((repository.refresh() as DataResult.Failure).error is DataError.Network.Parse)
+        respond(200, """{"items":[{"pokemon":{"id":1,"name":"a","imageUrl":"u","thumbnailUrl":"t"},"addedAt":"yesterday"}]}""")
+        assertTrue((repository.refresh() as DataResult.Failure).error is DataError.Network.Parse)
+        assertEquals(listOf(1), ids())
+        assertEquals(emptyList<Int>(), cachedSummaries())
+    }
+
+    @Test
+    fun `toggle adds to the cache then sends PUT`() = runTest {
+        assertEquals(DataResult.Success(true), repository.toggle(25))
+        assertEquals(listOf(25), ids())
+        assertEquals(listOf("PUT /v1/me/favourites/25"), requests())
+    }
+
+    @Test
+    fun `toggle of a favourite sends DELETE and removes it`() = runTest {
+        add(25)
+        server.takeRequest()
+        assertEquals(DataResult.Success(false), repository.toggle(25))
+        assertEquals(emptyList<Int>(), ids())
+        assertEquals(listOf("DELETE /v1/me/favourites/25"), requests())
+    }
+
+    @Test
+    fun `toggle that the server refuses is undone and returns the error`() = runTest {
+        error(409, "favourite_limit_reached")
+        assertEquals(DataResult.Failure(DataError.Network.Http(409, "favourite_limit_reached")), repository.toggle(25))
+        assertEquals(emptyList<Int>(), ids())
+
+        add(7)
+        val addedAt = repository.observeFavourites().first().value().single().addedAtEpochMillis
+        error(500, "internal_error")
+        assertEquals(DataResult.Failure(DataError.Network.Http(500, "internal_error")), repository.toggle(7))
+        assertEquals(listOf(FavouriteEntry(7, addedAt)), repository.observeFavourites().first().value())
+    }
+
+    @Test
+    fun `toggle with a server 404 is undone and is NotFound`() = runTest {
+        error(404, "pokemon_not_found")
+        assertEquals(DataResult.Failure(DataError.NotFound), repository.toggle(99999))
+        assertEquals(emptyList<Int>(), ids())
+    }
+
+    @Test
+    fun `a 401 on toggle is returned and the optimistic change is not put back`() = runTest {
+        add(7)
+        error(401, "unauthorized")
+        assertEquals(DataResult.Failure(DataError.Network.Http(401, "unauthorized")), repository.toggle(7))
+        // The logout that follows a 401 clears the cache; nothing here may bring the favourite back.
+        assertEquals(emptyList<Int>(), ids())
+    }
+
+    @Test
+    fun `toggle and remove offline fail at once and change nothing`() = runTest {
+        add(1)
+        val before = server.requestCount
+        monitor.online = false
+        assertEquals(DataResult.Failure(DataError.Network.NoConnection), repository.toggle(1))
+        assertEquals(DataResult.Failure(DataError.Network.NoConnection), repository.toggle(2))
+        assertEquals(DataResult.Failure(DataError.Network.NoConnection), repository.remove(1))
+        assertEquals(before, server.requestCount)
+        assertEquals(listOf(1), ids())
+    }
+
+    @Test
+    fun `remove sends DELETE and removes from the cache`() = runTest {
+        add(1)
+        add(2)
+        server.takeRequest()
+        server.takeRequest()
+        assertEquals(DataResult.Success(Unit), repository.remove(1))
+        assertEquals(listOf(2), ids())
+        assertEquals(listOf("DELETE /v1/me/favourites/1"), requests())
+    }
+
+    @Test
+    fun `remove that the server refuses puts the favourite back with its old time`() = runTest {
+        add(1)
+        add(2)
+        val before = repository.observeFavourites().first().value()
+        error(502, "upstream_unavailable")
+        assertEquals(DataResult.Failure(DataError.Network.Http(502, "upstream_unavailable")), repository.remove(1))
+        assertEquals(before, repository.observeFavourites().first().value())
+    }
+
+    @Test
+    fun `an unreachable server on remove is undone and is a network error`() = runTest {
+        add(1)
+        server.close()
+        val result = repository.remove(1)
+        assertTrue("was $result", result is DataResult.Failure && result.error is DataError.Network)
+        assertEquals(listOf(1), ids())
     }
 }

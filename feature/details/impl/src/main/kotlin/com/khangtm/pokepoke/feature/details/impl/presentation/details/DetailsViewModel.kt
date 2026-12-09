@@ -11,6 +11,7 @@ import com.khangtm.pokepoke.core.navigation.Navigator
 import com.khangtm.pokepoke.feature.details.api.DetailsNavKey
 import com.khangtm.pokepoke.ui.common.LoadState
 import com.khangtm.pokepoke.ui.common.UiMessage
+import com.khangtm.pokepoke.ui.common.toUiMessage
 import com.khangtm.pokepoke.ui.common.toLoadState
 import com.khangtm.pokepoke.ui.translation.R
 import dagger.assisted.Assisted
@@ -83,7 +84,7 @@ internal class DetailsViewModel @AssistedInject constructor(
             val message = when (val result = toggleFavourite(pokemonId)) {
                 is AppResult.Success ->
                     UiMessage(if (result.value) R.string.details_added_favourite else R.string.details_removed_favourite)
-                is AppResult.Failure -> UiMessage(R.string.details_favourite_error)
+                is AppResult.Failure -> result.error.toUiMessage()
             }
             _uiState.update { it.copy(message = message) }
         }

@@ -81,7 +81,7 @@ object PokeIcons {
 
 | Component | Chữ ký | Ghi chú |
 |---|---|---|
-| `PokeTopAppBar` | `(title: String, modifier, onBack: (() -> Unit)? = null, navigationIcon: ImageVector = PokeIcons.Back, navigationContentDescription: String = designsystem_back, actions: @Composable RowScope.() -> Unit = {})` | `TopAppBar`; có `onBack` → icon (mặc định back, contentDescription `R.string.designsystem_back`; màn modal truyền icon Close + contentDescription riêng, T16) |
+| `PokeTopAppBar` | `(title: String, modifier, onBack: (() -> Unit)? = null, navigationIcon: ImageVector = PokeIcons.Back, navigationContentDescription: String = designsystem_back, actions: @Composable RowScope.() -> Unit = {})` | `TopAppBar`; title **một dòng**, quá dài thì cắt `…` (`maxLines = 1`, `TextOverflow.Ellipsis`; vd. path dài trong debugtool, Fix T21); có `onBack` → icon (mặc định back, contentDescription `R.string.designsystem_back`; màn modal truyền icon Close + contentDescription riêng, T16) |
 | `PokePrimaryButton` | `(text: String, onClick, modifier, enabled = true, loading = false)` | `Button` full width, cao 52.dp; `loading` → `CircularProgressIndicator` 20.dp thay text, disable click |
 | `PokeSecondaryButton` | như trên | `OutlinedButton` |
 | `PokeTextButton` | `(text, onClick, modifier)` | `TextButton` |

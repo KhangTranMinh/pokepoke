@@ -59,8 +59,8 @@
     <string name="favourite_empty_title">No favourites yet</string>
     <string name="favourite_empty_message">Tap the heart on a Pokémon to save it here.</string>
     <string name="favourite_remove">Remove from favourites</string>
+    <string name="favourite_sync_error">Couldn\'t sync your favourites.</string>
     <string name="favourite_removed">Removed %1$s</string>
-    <string name="favourite_remove_error">Couldn\'t remove from favourites.</string>
 
     <!-- profile_ -->
     <string name="profile_title">Me</string>
@@ -83,7 +83,6 @@
     <string name="details_remove_favourite">Remove from favourites</string>
     <string name="details_added_favourite">Added to favourites</string>
     <string name="details_removed_favourite">Removed from favourites</string>
-    <string name="details_favourite_error">Couldn\'t update favourites.</string>
     <string name="details_section_about">About</string>
     <string name="details_section_abilities">Abilities</string>
     <string name="details_section_stats">Base stats</string>

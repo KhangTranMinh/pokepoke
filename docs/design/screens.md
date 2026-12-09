@@ -238,7 +238,7 @@ ViewModel inject: `ObservePokemonDetailUseCase` (`:business:domain`), `ObserveIs
 
 - `content` = `retryTrigger.flatMapLatest { observePokemonDetail(id).map { it.toLoadState() }.onStart { emit(LoadState.Loading) } }` (`toLoadState()` ở ui:common); Retry → phát `retryTrigger`.
 - `isFavourite` = `observeIsFavourite(id)`: `Success(b)` → `b`; `Failure` → `false` (không báo lỗi).
-- ToggleFavourite → `toggleFavourite(id)` (`ToggleFavouriteUseCase`). `Failure` → `message` = `details_favourite_error` "Couldn't update favourites." / "Không cập nhật được danh sách yêu thích.". `Success(true)` / `Success(false)` → `message` = `details_added_favourite` "Added to favourites" / "Đã thêm vào yêu thích" hoặc `details_removed_favourite` "Removed from favourites" / "Đã xóa khỏi yêu thích".
+- ToggleFavourite → `toggleFavourite(id)` (`ToggleFavouriteUseCase`). `Failure(e)` → `message = e.toUiMessage()` (T25d: toggle đi qua server — `409 favourite_limit_reached` hiện text riêng của T25a, offline hiện text mất mạng, không đổi gì; không còn string `details_favourite_error`). `Success(true)` / `Success(false)` → `message` = `details_added_favourite` "Added to favourites" / "Đã thêm vào yêu thích" hoặc `details_removed_favourite` "Removed from favourites" / "Đã xóa khỏi yêu thích".
 
 ### 5.3. Layout
 
@@ -262,12 +262,14 @@ Bảng màu type (`TypeColors.kt` trong details:impl): normal `#A8A77A`, fire `#
 
 ## 6. Favourite (`:feature:favourite:impl`)
 
-Key: `FavouriteNavKey` (tab order 1, label `favourite_tab` Favourites/Yêu thích, icon Favourite). Chỉ đọc local, không gọi API.
+Key: `FavouriteNavKey` (tab order 1, label `favourite_tab` Favourites/Yêu thích, icon Favourite). Danh sách hiển thị đọc từ cache local; server là nguồn sự thật nên màn **refresh từ server** (T25d, contracts.md §8b).
 
 ```kotlin
 // message tách khỏi nội dung (T18a): xóa item cuối → Empty vẫn hiện snackbar "Đã xóa X".
 data class FavouriteUiState(
     val content: FavouriteContent = FavouriteContent.Loading,
+    val isRefreshing: Boolean = false,                          // đang refresh từ server (indicator pull-to-refresh)
+    val isOffline: Boolean = false,                             // refresh cuối thất bại vì mất mạng, đang hiện list cache (OfflineBanner)
     val message: UiMessage? = null,
 )
 sealed interface FavouriteContent {
@@ -279,17 +281,23 @@ sealed interface FavouriteContent {
 }
 sealed interface FavouriteUiAction {
     data object Login : FavouriteUiAction                       // Push(LoginNavKey(pending = null))
-    data object Retry : FavouriteUiAction                       // subscribe lại observeFavouriteState()
+    data object Retry : FavouriteUiAction                       // subscribe lại observeFavouriteState() + refresh
+    data object Refresh : FavouriteUiAction                     // pull-to-refresh
     data class OpenDetails(val pokemonId: Int) : FavouriteUiAction
-    data class Remove(val pokemonId: Int) : FavouriteUiAction   // Success → message favourite_removed "Removed %1$s" / "Đã xóa %1$s" (tên lấy từ items); Failure → favourite_remove_error "Couldn't remove from favourites." / "Không xóa được khỏi danh sách yêu thích."
+    data class Remove(val pokemonId: Int) : FavouriteUiAction   // Success → message favourite_removed "Removed %1$s" / "Đã xóa %1$s" (tên lấy từ items); Failure(e) → e.toUiMessage() (server từ chối / mất mạng: không đổi gì, T25d)
     data object MessageShown : FavouriteUiAction
 }
 ```
 
-- ViewModel inject: `ObserveFavouriteStateUseCase` (internal, contracts.md §11), `RemoveFavouriteUseCase` (`:business:domain`), `Navigator`.
+- ViewModel inject: `ObserveFavouriteStateUseCase` (internal, contracts.md §11), `RefreshFavouritesUseCase`, `RemoveFavouriteUseCase` (`:business:domain`), `Navigator`.
+- **Refresh (T25d)**: `refreshFavourites()` chạy mỗi lần tab chuyển sang `LoggedIn` (mở tab, hoặc vừa login; list đổi khi đang LoggedIn không refresh lại), khi `Refresh` (pull-to-refresh) và khi `Retry`; bỏ qua nếu đang refresh (`isRefreshing`). Sau login thành công danh sách đã được tải sẵn bởi `FavouriteSessionInitializer` (contracts.md §10).
+  - Cache rỗng và refresh đầu tiên chưa xong → `Loading` (không nháy "Chưa có yêu thích").
+  - `Success` → cache đã được thay bằng danh sách server, `observeFavouriteState()` tự phát lại.
+  - `Failure` khi **có** item trong cache: giữ list; `NoConnection` → `isOffline = true` (hiện `OfflineBanner` trên list, mất đi sau lần refresh thành công); lỗi khác → `message = favourite_sync_error` "Couldn't sync your favourites." / "Không đồng bộ được danh sách yêu thích.".
+  - `Failure` khi cache **rỗng**: `content = Error(e)` → `ErrorState(onRetry = Retry)` (giữ qua các lần cache phát lại cho tới lần refresh sau).
 - `content` = `observeFavouriteState()`: `Success(LoggedOut)` → `LoggedOut`; `Success(Items(empty))` → `Empty`; `Success(Items(list))` → `Items(list.map { it.pokemon })`; `Failure(e)` → `Error(e)` → `ErrorState(onRetry = Retry)`. Đổi `content` **không** đụng `message`.
-- `message` (snackbar, `MessageEffect` ở mọi `content`): `Remove` → `Success` → `favourite_removed` (tên lấy từ `content` hiện tại **trước khi** gọi xóa, vì list có thể cập nhật trước khi lệnh xóa trả về); `Failure` → `favourite_remove_error`. `MessageShown` → `message = null`. `Scaffold` + `SnackbarHost` bọc mọi `content` để snackbar hiện cả khi `Empty`.
-- Layout: `PokeTopAppBar(favourite_title "Favourites"/"Yêu thích")`. LoggedOut → `EmptyState(icon Lock, title favourite_login_title "Sign in to see your favourites" / "Đăng nhập để xem Pokémon yêu thích", actionText auth chung `favourite_login_action` "Sign in"/"Đăng nhập")`. Empty → `EmptyState(icon Favourite, favourite_empty_title "No favourites yet" / "Chưa có Pokémon yêu thích", favourite_empty_message "Tap the heart on a Pokémon to save it here." / "Bấm vào trái tim ở trang chi tiết để lưu Pokémon vào đây.")`. Items → grid giống Home, `MediaCard.action` = `IconButton(Delete, contentDescription favourite_remove "Remove from favourites"/"Xóa khỏi yêu thích")`.
+- `message` (snackbar, `MessageEffect` ở mọi `content`): `Remove` → `Success` → `favourite_removed` (tên lấy từ `content` hiện tại **trước khi** gọi xóa, vì list có thể cập nhật trước khi lệnh xóa trả về); `Failure(e)` → `e.toUiMessage()`. `MessageShown` → `message = null`. `Scaffold` + `SnackbarHost` bọc mọi `content` để snackbar hiện cả khi `Empty`.
+- Layout: `PokeTopAppBar(favourite_title "Favourites"/"Yêu thích")`; `OfflineBanner` (khi `isOffline`) rồi nội dung; `Items` và `Empty` bọc `PullToRefreshBox(isRefreshing, onRefresh = Refresh)` (Empty dùng một `LazyColumn` một item để kéo được). LoggedOut → `EmptyState(icon Lock, title favourite_login_title "Sign in to see your favourites" / "Đăng nhập để xem Pokémon yêu thích", actionText auth chung `favourite_login_action` "Sign in"/"Đăng nhập")`. Empty → `EmptyState(icon Favourite, favourite_empty_title "No favourites yet" / "Chưa có Pokémon yêu thích", favourite_empty_message "Tap the heart on a Pokémon to save it here." / "Bấm vào trái tim ở trang chi tiết để lưu Pokémon vào đây.")`. Items → grid giống Home, `MediaCard.action` = `IconButton(Delete, contentDescription favourite_remove "Remove from favourites"/"Xóa khỏi yêu thích")`.
 - Mở Details: theo screens §1.3.
 - Deeplink: `["favourite"]` → `ResetTo(listOf(FavouriteNavKey))`.
 
@@ -346,7 +354,7 @@ Package `com.khangtm.pokepoke.debugtool`. Điều hướng nội bộ bằng bac
 |---|---|
 | `DebugHome` | `PokeListItem` tới: Network log, Database, Storage, Secure storage, Deeplink tester; dòng thông tin app version |
 | `NetworkLogList` | Mới nhất trước: method, status (màu theo 2xx/4xx/5xx/lỗi), path, thời gian (ms), giờ. Ô lọc theo URL; nút Clear |
-| `NetworkLogDetail` | Tab Request / Response: URL, header, body (JSON pretty print, chọn được text, nút copy) |
+| `NetworkLogDetail` | Tab Request / Response: URL, header, body (JSON pretty print, chọn được text, nút copy). Title top bar = `METHOD path` trên **một dòng**, quá dài thì cắt bằng `…` (`PokeTopAppBar`, designsystem.md); URL đầy đủ nằm ở thân màn hình |
 | `DatabaseList` | `context.databaseList()` bỏ `-journal`, `-wal`, `-shm` |
 | `TableList` | Bảng từ `sqlite_master WHERE type='table'`, bỏ `android_metadata`, `room_master_table`, `sqlite_sequence`; kèm số dòng |
 | `TableRows` | Bảng cuộn 2 chiều, 100 dòng/trang (trước/sau), ô tìm kiếm (`WHERE` mọi cột `LIKE %q%`), ô nhập câu lệnh tùy ý — chỉ chấp nhận câu bắt đầu `SELECT` hoặc `PRAGMA` (không phân biệt hoa thường), còn lại báo lỗi |

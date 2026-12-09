@@ -185,3 +185,41 @@ class ClearFavouritesUseCaseTest {
         assertEquals(AppResult.Failure(AppError.Unknown(cause)), useCase())
     }
 }
+
+class RefreshFavouritesUseCaseTest {
+
+    private val repository = FakeFavouriteRepository()
+    private val useCase = RefreshFavouritesUseCaseImpl(repository)
+
+    @Test
+    fun `pulls the server list into the repository`() = runTest {
+        repository.serverFavourites = listOf(FavouriteEntry(25, 9), FavouriteEntry(1, 5))
+        assertEquals(AppResult.Success(Unit), useCase())
+        assertEquals(1, repository.refreshCount)
+        assertEquals(
+            listOf(25, 1),
+            (repository.observeFavourites().first() as com.khangtm.pokepoke.core.common.DataResult.Success).value.map { it.pokemonId },
+        )
+    }
+
+    @Test
+    fun `offline and server errors become AppErrors`() = runTest {
+        repository.failWith = DataError.Network.NoConnection
+        assertEquals(AppResult.Failure(AppError.NoConnection), useCase())
+        repository.failWith = DataError.Network.Http(409, "favourite_limit_reached")
+        assertEquals(AppResult.Failure(AppError.Server(409, "favourite_limit_reached")), useCase())
+    }
+}
+
+class ToggleFavouriteServerErrorTest {
+
+    @Test
+    fun `a favourite limit from the server keeps its error code`() = runTest {
+        val repository = FakeFavouriteRepository()
+        repository.failWith = DataError.Network.Http(409, "favourite_limit_reached")
+        assertEquals(
+            AppResult.Failure(AppError.Server(409, "favourite_limit_reached")),
+            ToggleFavouriteUseCaseImpl(repository)(1),
+        )
+    }
+}

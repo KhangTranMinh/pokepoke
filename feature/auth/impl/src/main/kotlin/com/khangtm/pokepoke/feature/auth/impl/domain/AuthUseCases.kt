@@ -10,6 +10,7 @@ import com.khangtm.pokepoke.feature.auth.api.LogoutUseCase
 import com.khangtm.pokepoke.feature.auth.api.ObserveAuthStateUseCase
 import com.khangtm.pokepoke.feature.auth.api.Session
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
+import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepository
 import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable
@@ -30,8 +31,13 @@ internal fun interface LoginUseCase {
     suspend operator fun invoke(idToken: String): AppResult<LoginOutcome>
 }
 
+/**
+ * After a successful login runs every [SessionInitializer] (a failure is ignored, it never blocks the login), then
+ * returns `LoggedIn`. The session is already saved, so the initializers' requests carry the new Bearer token.
+ */
 internal class LoginUseCaseImpl @Inject constructor(
     private val repository: AuthRepository,
+    private val initializers: @JvmSuppressWildcards Set<SessionInitializer>,
 ) : LoginUseCase {
 
     override suspend fun invoke(idToken: String): AppResult<LoginOutcome> {
@@ -40,6 +46,7 @@ internal class LoginUseCaseImpl @Inject constructor(
         if (error is DataError.Network.Http && error.code == HTTP_UNAUTHORIZED && error.errorCode == INVALID_GOOGLE_TOKEN) {
             return AppResult.Success(LoginOutcome.InvalidGoogleToken)
         }
+        if (result is DataResult.Success) initializers.forEach { it.onLoggedIn() }
         return result.toAppResult().map { LoginOutcome.LoggedIn(it) }
     }
 

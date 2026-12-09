@@ -8,6 +8,7 @@ import com.khangtm.pokepoke.core.securestorage.api.FakeSecureStorageFactory
 import com.khangtm.pokepoke.feature.auth.api.AuthState
 import com.khangtm.pokepoke.feature.auth.api.Session
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
+import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthApi
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepositoryImpl
 import com.khangtm.pokepoke.feature.auth.impl.data.SessionTokenCache
@@ -50,7 +51,7 @@ class AuthUseCasesTest {
         val bearer = BearerInterceptor(cache, { error("not used") }, CoroutineScope(UnconfinedTestDispatcher()))
         val api = createTestApiServiceFactory(server.url("/").toString(), setOf(bearer)).create<AuthApi>()
         repository = AuthRepositoryImpl(factory, api, cache, TestErrorCodeParser) { 42L }
-        login = LoginUseCaseImpl(repository)
+        login = LoginUseCaseImpl(repository, emptySet())
         observe = ObserveAuthStateUseCaseImpl(repository)
     }
 
@@ -58,6 +59,8 @@ class AuthUseCasesTest {
     fun tearDown() {
         server.close()
     }
+
+    private fun loginWith(vararg initializers: SessionInitializer) = LoginUseCaseImpl(repository, initializers.toSet())
 
     private fun clearLocally(vararg cleaners: SessionCleaner) = ClearSessionLocallyUseCaseImpl(repository, cleaners.toSet())
 
@@ -71,6 +74,40 @@ class AuthUseCasesTest {
 
         assertEquals(AppResult.Success(LoginOutcome.LoggedIn(session)), login("g-token"))
         assertEquals("q8V-token", store.get(AuthRepositoryImpl.KEY_TOKEN))
+    }
+
+    @Test
+    fun `initializers run after a login, with the new token already stored, and a failure does not block it`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        val calls = mutableListOf<String?>()
+        val ok = SessionInitializer {
+            calls += store.get(AuthRepositoryImpl.KEY_TOKEN)
+            AppResult.Success(Unit)
+        }
+        val failing = SessionInitializer {
+            calls += "failing"
+            AppResult.Failure(AppError.NoConnection)
+        }
+
+        assertEquals(AppResult.Success(LoginOutcome.LoggedIn(session)), loginWith(failing, ok)("g-token"))
+
+        assertEquals(setOf("failing", "q8V-token"), calls.toSet())
+        assertEquals(2, calls.size)
+        assertEquals("q8V-token", store.get(AuthRepositoryImpl.KEY_TOKEN))
+    }
+
+    @Test
+    fun `initializers do not run when the login fails`() = runTest {
+        var called = 0
+        val initializer = SessionInitializer {
+            called++
+            AppResult.Success(Unit)
+        }
+        server.enqueue(errorJson(401, "invalid_google_token"))
+        loginWith(initializer)("bad")
+        server.enqueue(errorJson(429, "rate_limited"))
+        loginWith(initializer)("t")
+        assertEquals(0, called)
     }
 
     @Test

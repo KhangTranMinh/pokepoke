@@ -501,7 +501,7 @@ Room `PokemonDatabase` (`pokemon.db`, version 2 — T25b thêm `thumbnail_url`; 
 
 ## 8b. Core business: Favourite (trong `:business:domain` / `:business:data`)
 
-Favourite là business model riêng, dùng `PokemonSummary` của §8. Không biết gì về đăng nhập: chặn khi chưa login và xóa khi logout do `feature:favourite` lo (§11).
+Favourite là business model riêng, dùng `PokemonSummary` của §8. Không biết gì về đăng nhập: chặn khi chưa login, tải lại sau login và xóa khi logout do `feature:favourite` lo (§11). **Nguồn sự thật = server** (backend `docs/api.md` §6), Room `FavouriteDatabase` chỉ là cache của nó (T25d).
 
 ### 8b.1. `:business:domain` — sub-package `.favourite`
 
@@ -513,32 +513,38 @@ package com.khangtm.pokepoke.business.domain.favourite
 data class FavouriteEntry(val pokemonId: Int, val addedAtEpochMillis: Long)
 data class FavouritePokemon(val pokemon: PokemonSummary, val addedAtEpochMillis: Long)
 
-/** Cài đặt ở :business:data. Mọi hàm trả DataResult. */
+/** Cài đặt ở :business:data. Mọi hàm trả DataResult. observe* đọc cache; refresh / toggle / remove đi qua server. */
 interface FavouriteRepository {
     fun observeFavourites(): Flow<DataResult<List<FavouriteEntry>>>     // mới thêm trước
     fun observeIsFavourite(pokemonId: Int): Flow<DataResult<Boolean>>
-    suspend fun toggle(pokemonId: Int): DataResult<Boolean>              // transaction; trả trạng thái mới (true = vừa thêm)
-    suspend fun remove(pokemonId: Int): DataResult<Unit>
-    suspend fun clear(): DataResult<Unit>
+    suspend fun refresh(): DataResult<Unit>                              // GET v1/me/favourites → thay cả bảng cache (+ lưu summary vào cache Pokémon); offline → Failure(Network.NoConnection) ngay
+    suspend fun toggle(pokemonId: Int): DataResult<Boolean>              // lạc quan: offline → Failure(NoConnection) không đổi gì; ghi cache → PUT / DELETE; lỗi → hoàn tác cache + Failure. Trả trạng thái mới (true = vừa thêm)
+    suspend fun remove(pokemonId: Int): DataResult<Unit>                 // cùng luật toggle (DELETE)
+    suspend fun clear(): DataResult<Unit>                                // chỉ cache (logout / 401), server giữ nguyên
 }
 
 /** observeFavourites() flatMapLatest PokemonRepository.observeSummaries(ids) → ghép addedAt, giữ thứ tự mới nhất trước, bỏ id không có summary. Failure ở bất kỳ bước nào → Failure. */
 fun interface ObserveFavouritePokemonUseCase { operator fun invoke(): Flow<AppResult<List<FavouritePokemon>>> }
 fun interface ObserveIsFavouriteUseCase { operator fun invoke(pokemonId: Int): Flow<AppResult<Boolean>> }
-/** Success(trạng thái SAU khi toggle: true = vừa thêm). */
+/** Kéo danh sách favourite của user từ server về cache (`FavouriteRepository.refresh`). */
+fun interface RefreshFavouritesUseCase { suspend operator fun invoke(): AppResult<Unit> }
+/** Success(trạng thái SAU khi toggle: true = vừa thêm). Đi qua server: `409 favourite_limit_reached` → `Failure(Server(409, "favourite_limit_reached"))`, offline → `Failure(NoConnection)`. */
 fun interface ToggleFavouriteUseCase { suspend operator fun invoke(pokemonId: Int): AppResult<Boolean> }
 fun interface RemoveFavouriteUseCase { suspend operator fun invoke(pokemonId: Int): AppResult<Unit> }
 fun interface ClearFavouritesUseCase { suspend operator fun invoke(): AppResult<Unit> }
 ```
 
-testFixtures: `FakeFavouriteRepository` (in-memory, cùng luật, `var failWith: DataError?`); `FakeFavourites` giữ một trạng thái chung và **lộ 5 use case dạng property** `observeFavouritePokemon`, `observeIsFavourite`, `toggle`, `remove`, `clear` (một class không implement được cả 5 `fun interface` vì `invoke` trùng chữ ký trên JVM; test truyền `fake.toggle`...): `val ids = MutableStateFlow<List<Int>>(emptyList())` (mới nhất trước), `val summaries: MutableMap<Int, PokemonSummary>`, `var failWith: AppError? = null` (khác null → mọi hàm trả Failure).
+testFixtures: `FakeFavouriteRepository` (in-memory, cùng luật, `var failWith: DataError?`); `FakeFavouriteRepository` có thêm `var serverFavourites: List<FavouriteEntry>?` (`refresh()` chép vào kho) và `refreshCount`; `FakeFavourites` giữ một trạng thái chung và **lộ 6 use case dạng property** `observeFavouritePokemon`, `observeIsFavourite`, `refresh` (đếm `refreshCount`), `toggle`, `remove`, `clear` (một class không implement được cả 6 `fun interface` vì `invoke` trùng chữ ký trên JVM; test truyền `fake.toggle`...): `val ids = MutableStateFlow<List<Int>>(emptyList())` (mới nhất trước), `val summaries: MutableMap<Int, PokemonSummary>`, `var failWith: AppError? = null` (khác null → mọi hàm trả Failure).
 
 ### 8b.2. `:business:data` — sub-package `.favourite`
 
-Mọi thứ `internal`; Hilt bind `FavouriteRepository`, cung cấp `FavouriteDatabase` (`@Singleton`).
+Mọi thứ `internal`; Hilt bind `FavouriteRepository`, cung cấp `FavouriteApi` và `FavouriteDatabase` (`@Singleton`).
 
-- Room `FavouriteDatabase` (`favourite.db`, bảng `favourite(pokemon_id INT PK, added_at INT)`, `exportSchema = true`, **không** destructive migration — dữ liệu của user).
-- `added_at` = `System.currentTimeMillis()` lúc thêm. Đọc bọc `asDataResult { Local.Read }`, ghi bọc `dataResultOf({ Local.Write })`.
+- `FavouriteApi` (Retrofit): `GET v1/me/favourites` → `FavouriteListDto(items: [{ pokemon: PokemonItemDto, addedAt: ISO-8601 }])`, `PUT` / `DELETE v1/me/favourites/{pokemonId}` → `204` (idempotent). Cần Bearer (interceptor của auth, §10); lỗi qua `toNetworkDataError(HttpErrorCodeParser)`; `addedAt` không đọc được → `Network.Parse`.
+- Room `FavouriteDatabase` (`favourite.db`, bảng `favourite(pokemon_id INT PK, added_at INT)`, `exportSchema = true`, **không** destructive migration) = **cache** của server nhưng vẫn giữ luật không destructive (offline sau khi cập nhật app vẫn thấy favourite; T26). Schema giữ version 1.
+- `refresh()`: offline (`NetworkMonitor`) → `Network.NoConnection` ngay; `GET` → `PokemonDao.saveSummaries` (summary của từng favourite vào cache Pokémon: không đổi vị trí list, không đụng detail) rồi `FavouriteDao.replaceAll` (bảng thay bằng danh sách server, `added_at` của server). Hai DB nên hai transaction, summary trước.
+- `toggle` / `remove`: offline → `NoConnection` ngay, không đổi gì. Online: ghi cache (UI đổi ngay) → `PUT` / `DELETE` → lỗi thì hoàn tác cache (khôi phục `added_at` cũ khi bỏ favourite) và trả `Failure`; riêng `401` không hoàn tác (đăng xuất cục bộ của §10 sẽ xóa cache). Chạy `NonCancellable` (đã ghi cache thì phải gửi hoặc hoàn tác) và tuần tự với `refresh` bằng một `Mutex` (refresh không ghi đè thay đổi đang trên đường tới server). `clear()` cũng lấy `Mutex` này để một refresh đang bay không ghi lại dữ liệu sau khi logout đã xóa. Không có hàng đợi offline.
+- `added_at` tạm = `System.currentTimeMillis()` lúc thêm (lạc quan); lần `refresh` sau thay bằng giá trị server. Đọc bọc `asDataResult { Local.Read }`, ghi bọc `dataResultOf({ Local.Write })`.
 - Mọi lệnh ghi của DAO (cả `:business:data` Pokémon) là `@Transaction`: trên DB đã đóng, query suspend thường của Room ném `CancellationException` (bị `dataResultOf` ném lại, không thành `Local.Write`), còn transaction ném `IllegalStateException` → `Local.Write` (decisions.md T13b).
 
 ## Quy tắc `:feature:*:api`
@@ -606,6 +612,13 @@ fun interface LogoutUseCase { suspend operator fun invoke(): AppResult<Unit> }
 
 /** Extension point: module khác đăng ký (Hilt @IntoSet) để dọn dữ liệu của user khi logout (và khi backend trả 401). */
 fun interface SessionCleaner { suspend fun clear(): AppResult<Unit> }
+
+/**
+ * Extension point (T25d), ngược của SessionCleaner: module khác đăng ký (Hilt @IntoSet) để tải dữ liệu của user ngay sau khi
+ * đăng nhập thành công (favourite đóng góp một cái gọi `RefreshFavouritesUseCase`). Login chờ nó chạy xong nhưng bỏ qua `Failure`:
+ * user đã đăng nhập dù initializer lỗi, dữ liệu được tải lại khi cần.
+ */
+fun interface SessionInitializer { suspend fun onLoggedIn(): AppResult<Unit> }
 ```
 
 impl (`internal`, trừ phần Google ghi rõ bên dưới):
@@ -630,7 +643,7 @@ internal fun interface ClearSessionLocallyUseCase { suspend operator fun invoke(
 
 - `AuthApi` (Retrofit, `internal`): `POST v1/auth/google {idToken}` → `LoginResult`, `POST v1/auth/logout` → `204`. DTO theo api.md §2 (`LoginResultDto(status, session?, user?)`).
 - `loginWithGoogle`: lỗi đi qua `toNetworkDataError(HttpErrorCodeParser)` (parser do `:business:data` bind, `auth:impl` chỉ inject interface của `:core:network`). `status != "authenticated"` (hoặc thiếu `session` / `user`) → `Network.Parse` → `AppError.Unknown` (api.md §8: Phase 2 có thể trả `mfa_required`). Thứ tự ghi: `token`, `expires_at`, `email`, `display_name`, `logged_in_at`, `user_id` (cuối cùng, để observer không thấy session nửa vời), rồi cập nhật cache token.
-- `LoginUseCaseImpl`: `Failure(Network.Http(401, "invalid_google_token"))` → `Success(InvalidGoogleToken)`; Failure khác → `Failure(e.toAppError())`; Success(session) → `Success(LoggedIn(session))`.
+- `LoginUseCaseImpl(repository, initializers: Set<@JvmSuppressWildcards SessionInitializer>)`: `Failure(Network.Http(401, "invalid_google_token"))` → `Success(InvalidGoogleToken)`; Failure khác → `Failure(e.toAppError())`; Success(session) → chạy từng `SessionInitializer.onLoggedIn()` (session đã lưu nên request của chúng mang Bearer mới; kết quả bỏ qua) rồi `Success(LoggedIn(session))`. Initializer không chạy khi login lỗi.
 - `ObserveAuthStateUseCaseImpl`: `observeSession().toAppResult().map { r -> r.map { it?.let(AuthState::LoggedIn) ?: AuthState.LoggedOut } }`.
 - `ClearSessionLocallyUseCaseImpl(repository, cleaners: Set<@JvmSuppressWildcards SessionCleaner>)`: `clearSession()` trước, rồi từng cleaner; trả lỗi đầu tiên. `LogoutUseCaseImpl(repository, clearSessionLocally)`: `repository.logout()` (kết quả bỏ qua) rồi `clearSessionLocally()`.
 - **Bearer + 401** (`BearerInterceptor`, OkHttp, đóng góp `@IntoSet @AppInterceptors`): đọc token từ `SessionTokenCache` (singleton, bộ nhớ; nạp từ secure storage lần đầu cần, `loginWithGoogle` / `clearSession` cập nhật) và thêm `Authorization: Bearer <token>`. Request đánh dấu header nội bộ `X-Skip-Auth` (chỉ `POST v1/auth/google`) không mang token; header này bị bỏ trước khi gửi. Response `401` của request **có** token → `cache.clearIfCurrent(token)` (nhiều 401 cùng lúc chỉ xử lý một lần) rồi `@ApplicationScope.launch { ClearSessionLocallyUseCase() }` (không gọi API logout; `Lazy` để tránh vòng phụ thuộc OkHttpClient → interceptor → repository → API → OkHttpClient). Response `401` của request không có token: không làm gì. Màn đang mở giữ nguyên; thao tác cần login sau đó đi qua `AuthInterceptor` và hỏi login lại.
@@ -684,8 +697,8 @@ internal sealed interface FavouriteState {
 internal fun interface ObserveFavouriteStateUseCase { operator fun invoke(): Flow<AppResult<FavouriteState>> }
 ```
 
-- ViewModel dùng `ObserveFavouriteStateUseCase` (internal) + `RemoveFavouriteUseCase` (`:business:domain`).
-- `FavouriteSessionCleaner : SessionCleaner` (internal) = `ClearFavouritesUseCase()`.
+- ViewModel dùng `ObserveFavouriteStateUseCase` (internal) + `RefreshFavouritesUseCase`, `RemoveFavouriteUseCase` (`:business:domain`).
+- `FavouriteSessionCleaner : SessionCleaner` (internal) = `ClearFavouritesUseCase()`; `FavouriteSessionInitializer : SessionInitializer` (internal) = `RefreshFavouritesUseCase()` (favourite của server về máy ngay sau login).
 - Details dùng `ObserveIsFavouriteUseCase` / `ToggleFavouriteUseCase` từ `:business:domain` (không phụ thuộc `feature:favourite`); test bằng `FakeFavourites` (testFixtures của `:business:domain`).
 
 ## 12. `:feature:main:api`
@@ -701,6 +714,7 @@ Không có type public (module giữ cho đúng quy ước api/impl). `main:impl
 | `Set<NavigationInterceptor>` | onboarding (0), auth (100) |
 | `Set<DeepLinkHandler>` | home, favourite, profile, details |
 | `Set<SessionCleaner>` | favourite |
+| `Set<SessionInitializer>` | favourite (T25d) |
 | `@AppInterceptors Set<Interceptor>` | `:app` (header chung, T25a), auth (`Authorization: Bearer`, T25c), debugtool (chỉ debug) |
 
 Mỗi set đều có `@Multibinds` ở module impl của core tương ứng để set rỗng vẫn hợp lệ.

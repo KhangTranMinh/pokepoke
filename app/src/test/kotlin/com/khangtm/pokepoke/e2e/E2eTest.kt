@@ -87,6 +87,9 @@ abstract class E2eTest {
     protected var scenario: ActivityScenario<MainActivity>? = null
     protected val requests: List<String> get() = server.requests
 
+    /** The requests with their methods, and the "server side" favourites of the signed-in user. */
+    protected val backend: BackendServerRule get() = server
+
     @Before
     fun setUpApp() {
         hilt.inject()
@@ -183,6 +186,8 @@ abstract class E2eTest {
         }
 
     /** Fails with the semantics tree and the requests so far, which is what is needed to see why a screen did not show. */
+    protected fun waitFor(what: String, condition: () -> Boolean) = waitFor(what, TIMEOUT, condition)
+
     private fun waitFor(what: String, timeoutMillis: Long, condition: () -> Boolean) {
         try {
             compose.waitUntil(timeoutMillis, condition)

@@ -72,4 +72,12 @@ class FakeFavouritesTest {
         assertEquals(failure, fake.clear())
         assertEquals(listOf(1), fake.ids.value)
     }
+
+    @Test
+    fun `refresh counts calls and fails with failWith`() = runTest {
+        assertEquals(AppResult.Success(Unit), fake.refresh())
+        fake.failWith = AppError.NoConnection
+        assertEquals(AppResult.Failure(AppError.NoConnection), fake.refresh())
+        assertEquals(2, fake.refreshCount)
+    }
 }

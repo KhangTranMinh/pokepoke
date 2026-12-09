@@ -4,7 +4,9 @@ import com.khangtm.pokepoke.core.deeplink.DeepLinkHandler
 import com.khangtm.pokepoke.core.navigation.EntryProviderInstaller
 import com.khangtm.pokepoke.core.navigation.TopLevelDestination
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
+import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.favourite.impl.domain.FavouriteSessionCleaner
+import com.khangtm.pokepoke.feature.favourite.impl.domain.FavouriteSessionInitializer
 import com.khangtm.pokepoke.feature.favourite.impl.domain.ObserveFavouriteStateUseCase
 import com.khangtm.pokepoke.feature.favourite.impl.domain.ObserveFavouriteStateUseCaseImpl
 import com.khangtm.pokepoke.feature.favourite.impl.navigation.FavouriteDeepLinkHandler
@@ -27,6 +29,10 @@ internal abstract class FavouriteBindingsModule {
     @Binds
     @IntoSet
     abstract fun bindSessionCleaner(impl: FavouriteSessionCleaner): SessionCleaner
+
+    @Binds
+    @IntoSet
+    abstract fun bindSessionInitializer(impl: FavouriteSessionInitializer): SessionInitializer
 }
 
 @Module

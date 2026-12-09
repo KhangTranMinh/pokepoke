@@ -79,6 +79,11 @@ class DebugScreenshot2Test : DebugScreenshotBase() {
     }
 
     @Test
+    fun networkLogDetailLongPath() = capture("debug_network_detail_long_path") {
+        NetworkLogDetailScreen(DebugSamples.longPathCall, onCopy = {}, onBack = {})
+    }
+
+    @Test
     fun databaseList() = capture("debug_database_list") {
         NameListScreen("Database", DebugLoad.Loaded(listOf("pokemon.db", "favourite.db")), onOpen = {}, onBack = {})
     }

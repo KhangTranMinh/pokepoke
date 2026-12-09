@@ -2,6 +2,7 @@ package com.khangtm.pokepoke.feature.favourite.impl.presentation.favourite
 
 import com.khangtm.pokepoke.business.domain.favourite.FakeFavourites
 import com.khangtm.pokepoke.business.domain.favourite.FavouritePokemon
+import com.khangtm.pokepoke.business.domain.favourite.RefreshFavouritesUseCase
 import com.khangtm.pokepoke.business.domain.favourite.RemoveFavouriteUseCase
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonFixtures
 import com.khangtm.pokepoke.core.common.AppError
@@ -39,6 +40,14 @@ class FavouriteViewModelTest {
         subscriptions++
         state
     }
+    private var refreshCalls = 0
+    private var refreshGate: CompletableDeferred<Unit>? = null
+    private var refreshResult: AppResult<Unit> = AppResult.Success(Unit)
+    private val refresh = RefreshFavouritesUseCase {
+        refreshCalls++
+        refreshGate?.await()
+        refreshResult
+    }
     private var removeResult: AppResult<Unit> = AppResult.Success(Unit)
     private val removed = mutableListOf<Int>()
     private val remove = RemoveFavouriteUseCase { id ->
@@ -47,7 +56,7 @@ class FavouriteViewModelTest {
     }
     private val navigator = FakeNavigator(initialStack = listOf(FavouriteNavKey))
 
-    private fun viewModel() = FavouriteViewModel(observe, remove, navigator)
+    private fun viewModel() = FavouriteViewModel(observe, refresh, remove, navigator)
 
     private fun items(vararg pokemon: com.khangtm.pokepoke.business.domain.pokemon.PokemonSummary) =
         AppResult.Success(FavouriteState.Items(pokemon.mapIndexed { i, p -> FavouritePokemon(p, (10 - i).toLong()) }))
@@ -119,7 +128,7 @@ class FavouriteViewModelTest {
 
         vm.onAction(FavouriteUiAction.Retry)
 
-        assertEquals(FavouriteUiState(FavouriteContent.Loading), vm.uiState.value)
+        assertEquals(FavouriteUiState(FavouriteContent.Loading, isRefreshing = true), vm.uiState.value)
     }
 
     @Test
@@ -143,7 +152,7 @@ class FavouriteViewModelTest {
     @Test
     fun `OpenDetails replaces the details already on top`() = runTest {
         val nav = FakeNavigator(initialStack = listOf(FavouriteNavKey, DetailsNavKey(1)))
-        val vm = FavouriteViewModel(observe, remove, nav)
+        val vm = FavouriteViewModel(observe, refresh, remove, nav)
 
         vm.onAction(FavouriteUiAction.OpenDetails(25))
 
@@ -188,7 +197,7 @@ class FavouriteViewModelTest {
         vm.onAction(FavouriteUiAction.Remove(25))
         advanceUntilIdle()
 
-        assertEquals(UiText.Res(R.string.favourite_remove_error, emptyList()), vm.message())
+        assertEquals(UiText.Res(R.string.ui_error_unknown_message), vm.message())
     }
 
     @Test
@@ -253,6 +262,7 @@ class FavouriteViewModelTest {
         state.value = items(pikachu)
         val vm = FavouriteViewModel(
             observe,
+            refresh,
             { id ->
                 state.value = items()
                 AppResult.Success(Unit)
@@ -274,6 +284,7 @@ class FavouriteViewModelTest {
         val gate = CompletableDeferred<Unit>()
         val vm = FavouriteViewModel(
             observe,
+            refresh,
             { id ->
                 gate.await()
                 AppResult.Success(Unit)
@@ -307,7 +318,7 @@ class FavouriteViewModelTest {
                 }
             }
         }
-        val vm = FavouriteViewModel(observeReal, favourites.remove, navigator)
+        val vm = FavouriteViewModel(observeReal, favourites.refresh, favourites.remove, navigator)
         advanceUntilIdle()
         assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
 
@@ -316,5 +327,198 @@ class FavouriteViewModelTest {
 
         assertEquals(FavouriteContent.Empty, vm.content())
         assertEquals(UiText.Res(R.string.favourite_removed, listOf("Pikachu")), vm.message())
+    }
+
+    // --- Sync with the server (T25d) -----------------------------------------------------------------------
+
+    @Test
+    fun `entering the tab signed in refreshes once`() = runTest {
+        state.value = items(pikachu)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(1, refreshCalls)
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
+    }
+
+    @Test
+    fun `signed out does not refresh`() = runTest {
+        viewModel()
+        advanceUntilIdle()
+
+        assertEquals(0, refreshCalls)
+    }
+
+    @Test
+    fun `list changes while signed in do not refresh again`() = runTest {
+        state.value = items(pikachu)
+        viewModel()
+        advanceUntilIdle()
+
+        state.value = items(pikachu, bulbasaur)
+        advanceUntilIdle()
+        state.value = items()
+        advanceUntilIdle()
+
+        assertEquals(1, refreshCalls)
+    }
+
+    @Test
+    fun `every switch to signed in refreshes`() = runTest {
+        viewModel()
+        advanceUntilIdle()
+        state.value = items(pikachu)
+        advanceUntilIdle()
+        assertEquals(1, refreshCalls)
+
+        state.value = AppResult.Success(FavouriteState.LoggedOut)
+        advanceUntilIdle()
+        state.value = items(pikachu)
+        advanceUntilIdle()
+
+        assertEquals(2, refreshCalls)
+    }
+
+    @Test
+    fun `while refreshing the cached list stays and isRefreshing is true`() = runTest {
+        state.value = items(pikachu)
+        refreshGate = CompletableDeferred()
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu)), isRefreshing = true), vm.uiState.value)
+
+        refreshGate?.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
+    }
+
+    @Test
+    fun `an empty cache is Loading while the first refresh runs, then Empty`() = runTest {
+        state.value = items()
+        refreshGate = CompletableDeferred()
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(FavouriteUiState(FavouriteContent.Loading, isRefreshing = true), vm.uiState.value)
+
+        refreshGate?.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(FavouriteUiState(FavouriteContent.Empty), vm.uiState.value)
+    }
+
+    @Test
+    fun `Refresh (pull) fetches again, and a second pull while refreshing is ignored`() = runTest {
+        state.value = items(pikachu)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        refreshGate = CompletableDeferred()
+        vm.onAction(FavouriteUiAction.Refresh)
+        vm.onAction(FavouriteUiAction.Refresh)
+        advanceUntilIdle()
+        assertEquals(2, refreshCalls)
+        assertEquals(true, vm.uiState.value.isRefreshing)
+
+        refreshGate?.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun `refresh without network and with a cache keeps the list and shows the offline flag`() = runTest {
+        state.value = items(pikachu)
+        refreshResult = AppResult.Failure(AppError.NoConnection)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu)), isOffline = true), vm.uiState.value)
+
+        refreshResult = AppResult.Success(Unit)
+        vm.onAction(FavouriteUiAction.Refresh)
+        advanceUntilIdle()
+        assertEquals(FavouriteUiState(FavouriteContent.Items(listOf(pikachu))), vm.uiState.value)
+    }
+
+    @Test
+    fun `another refresh error with a cache keeps the list and shows the sync snackbar`() = runTest {
+        state.value = items(pikachu)
+        refreshResult = AppResult.Failure(AppError.Server(503, "not_ready"))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(FavouriteContent.Items(listOf(pikachu)), vm.content())
+        assertEquals(false, vm.uiState.value.isOffline)
+        assertEquals(UiText.Res(R.string.favourite_sync_error), vm.message())
+    }
+
+    @Test
+    fun `refresh error without a cache shows Error, and Retry refreshes again`() = runTest {
+        state.value = items()
+        refreshResult = AppResult.Failure(AppError.NoConnection)
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(FavouriteUiState(FavouriteContent.Error(AppError.NoConnection)), vm.uiState.value)
+
+        refreshResult = AppResult.Success(Unit)
+        vm.onAction(FavouriteUiAction.Retry)
+        advanceUntilIdle()
+
+        assertEquals(2, refreshCalls)
+        assertEquals(FavouriteUiState(FavouriteContent.Empty), vm.uiState.value)
+    }
+
+    @Test
+    fun `Retry after a refresh error shows Loading while it runs`() = runTest {
+        state.value = items()
+        refreshResult = AppResult.Failure(AppError.NoConnection)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        refreshGate = CompletableDeferred()
+        vm.onAction(FavouriteUiAction.Retry)
+        advanceUntilIdle()
+
+        assertEquals(FavouriteUiState(FavouriteContent.Loading, isRefreshing = true), vm.uiState.value)
+    }
+
+    @Test
+    fun `the Error from a failed refresh stays after the cache emits again`() = runTest {
+        state.value = items()
+        refreshResult = AppResult.Failure(AppError.NoConnection)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        state.value = items()
+        advanceUntilIdle()
+
+        assertEquals(FavouriteContent.Error(AppError.NoConnection), vm.content())
+    }
+
+    @Test
+    fun `removing the last favourite after a failed refresh ends in Empty, not Error`() = runTest {
+        state.value = items(pikachu)
+        refreshResult = AppResult.Failure(AppError.NoConnection)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        state.value = items()
+        advanceUntilIdle()
+
+        assertEquals(FavouriteContent.Empty, vm.content())
+        assertEquals(false, vm.uiState.value.isOffline)
+    }
+
+    @Test
+    fun `Remove refused by the server shows its error text`() = runTest {
+        state.value = items(pikachu)
+        removeResult = AppResult.Failure(AppError.NoConnection)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.onAction(FavouriteUiAction.Remove(25))
+        advanceUntilIdle()
+
+        assertEquals(UiText.Res(R.string.ui_error_no_connection_message), vm.message())
+        assertEquals(FavouriteContent.Items(listOf(pikachu)), vm.content())
     }
 }

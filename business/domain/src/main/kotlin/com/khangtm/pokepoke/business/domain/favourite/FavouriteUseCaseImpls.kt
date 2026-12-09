@@ -45,6 +45,12 @@ internal class ObserveIsFavouriteUseCaseImpl @Inject constructor(
         repository.observeIsFavourite(pokemonId).toAppResult()
 }
 
+internal class RefreshFavouritesUseCaseImpl @Inject constructor(
+    private val repository: FavouriteRepository,
+) : RefreshFavouritesUseCase {
+    override suspend fun invoke(): AppResult<Unit> = repository.refresh().toAppResult()
+}
+
 internal class ToggleFavouriteUseCaseImpl @Inject constructor(
     private val repository: FavouriteRepository,
 ) : ToggleFavouriteUseCase {

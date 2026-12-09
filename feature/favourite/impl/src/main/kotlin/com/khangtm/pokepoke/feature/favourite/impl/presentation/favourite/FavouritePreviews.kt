@@ -25,6 +25,12 @@ internal object FavouriteSamples {
     val empty = FavouriteUiState(FavouriteContent.Empty)
     val content = FavouriteUiState(FavouriteContent.Items(items))
     val error = FavouriteUiState(FavouriteContent.Error(AppError.NoConnection))
+
+    /** Cached list shown while the last refresh found no network (T25d). */
+    val offline = FavouriteUiState(FavouriteContent.Items(items), isOffline = true)
+
+    /** Cached list while the server's list is being fetched (pull-to-refresh / on entering the tab). */
+    val refreshing = FavouriteUiState(FavouriteContent.Items(items), isRefreshing = true)
 }
 
 internal class FavouriteStateProvider : PreviewParameterProvider<FavouriteUiState> {
@@ -34,6 +40,8 @@ internal class FavouriteStateProvider : PreviewParameterProvider<FavouriteUiStat
         FavouriteSamples.empty,
         FavouriteSamples.content,
         FavouriteSamples.error,
+        FavouriteSamples.offline,
+        FavouriteSamples.refreshing,
     )
 }
 

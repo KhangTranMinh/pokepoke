@@ -39,6 +39,11 @@ internal object DebugSamples {
         timestampMs = TIME,
     )
     val notFoundCall = okCall.copy(id = 2, url = "https://pokeapi.co/api/v2/pokemon/0", path = "/api/v2/pokemon/0", responseCode = 404, responseBody = "Not Found", durationMs = 80)
+    /** A long path with a query string: its top-bar title must stay on one line (Fix T21). */
+    val longPathCall = okCall.copy(
+        url = "https://pokepoke-dev.duckdns.org/v1/pokemon/search?q=pikachu&limit=20&offset=0&sort=name&include=types,abilities,stats",
+        path = "/v1/pokemon/search?q=pikachu&limit=20&offset=0&sort=name&include=types,abilities,stats",
+    )
     val serverErrorCall = okCall.copy(id = 4, method = "POST", responseCode = 503, responseBody = null, durationMs = 950)
     val failedCall = okCall.copy(id = 1, responseCode = null, responseBody = null, error = "java.net.SocketTimeoutException: timeout", durationMs = 10_000)
 

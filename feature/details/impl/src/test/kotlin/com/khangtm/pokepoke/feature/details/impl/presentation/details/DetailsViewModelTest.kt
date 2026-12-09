@@ -161,8 +161,33 @@ class DetailsViewModelTest {
         vm.onAction(DetailsUiAction.ToggleFavourite)
         advanceUntilIdle()
 
-        assertEquals(UiText.Res(R.string.details_favourite_error), vm.message())
+        assertEquals(UiText.Res(R.string.ui_error_unknown_message), vm.message())
         assertEquals(emptyList<Int>(), favourites.ids.value)
+    }
+
+    @Test
+    fun `a toggle refused with 409 favourite_limit_reached shows the limit text`() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        favourites.failWith = AppError.Server(409, "favourite_limit_reached")
+
+        vm.onAction(DetailsUiAction.ToggleFavourite)
+        advanceUntilIdle()
+
+        assertEquals(UiText.Res(R.string.error_favourite_limit_reached_message), vm.message())
+        assertEquals(emptyList<Int>(), favourites.ids.value)
+    }
+
+    @Test
+    fun `a toggle while offline shows the no connection text`() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        favourites.failWith = AppError.NoConnection
+
+        vm.onAction(DetailsUiAction.ToggleFavourite)
+        advanceUntilIdle()
+
+        assertEquals(UiText.Res(R.string.ui_error_no_connection_message), vm.message())
     }
 
     @Test

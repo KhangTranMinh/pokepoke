@@ -6,6 +6,8 @@ import com.khangtm.pokepoke.business.domain.favourite.ObserveFavouritePokemonUse
 import com.khangtm.pokepoke.business.domain.favourite.ObserveFavouritePokemonUseCaseImpl
 import com.khangtm.pokepoke.business.domain.favourite.ObserveIsFavouriteUseCase
 import com.khangtm.pokepoke.business.domain.favourite.ObserveIsFavouriteUseCaseImpl
+import com.khangtm.pokepoke.business.domain.favourite.RefreshFavouritesUseCase
+import com.khangtm.pokepoke.business.domain.favourite.RefreshFavouritesUseCaseImpl
 import com.khangtm.pokepoke.business.domain.favourite.RemoveFavouriteUseCase
 import com.khangtm.pokepoke.business.domain.favourite.RemoveFavouriteUseCaseImpl
 import com.khangtm.pokepoke.business.domain.favourite.ToggleFavouriteUseCase
@@ -23,6 +25,9 @@ internal abstract class FavouriteDomainModule {
 
     @Binds
     abstract fun bindObserveIsFavourite(impl: ObserveIsFavouriteUseCaseImpl): ObserveIsFavouriteUseCase
+
+    @Binds
+    abstract fun bindRefreshFavourites(impl: RefreshFavouritesUseCaseImpl): RefreshFavouritesUseCase
 
     @Binds
     abstract fun bindToggleFavourite(impl: ToggleFavouriteUseCaseImpl): ToggleFavouriteUseCase
