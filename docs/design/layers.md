@@ -33,7 +33,7 @@ feature:*:impl ──▶ :business:domain  ◀── :business:data        (ch�
 | Loại logic | Đặt ở | Ví dụ |
 |---|---|---|
 | Hạ tầng dùng chung | `core:*` | gắn token qua `@AppInterceptors`, timeout, `toNetworkDataError`, `NetworkMonitor` |
-| **Làm thế nào** lấy / lưu dữ liệu | `:business:data` | kiểm tra offline trước khi gọi API (`NetworkMonitor` → `Network.NoConnection`), endpoint, DTO, mapper, Room, luật merge, chuỗi gọi API chỉ để lấy được dữ liệu (pokemon → species → evolution-chain) |
+| **Làm thế nào** lấy / lưu dữ liệu | `:business:data` | kiểm tra offline trước khi gọi API (`NetworkMonitor` → `Network.NoConnection`), endpoint, DTO, mapper, Room, luật merge, chuỗi gọi API chỉ để lấy được dữ liệu (nếu có) |
 | **Khi nào / có được không** — quyết định nghiệp vụ | `:business:domain` (use case) | network-first (thứ tự fetch → đọc cache), offline + `NotFound` → `NoConnection`, 404 khi search là kết quả "không tìm thấy" |
 | Ghép riêng cho một màn hình | `feature:*:impl/domain/` | favourite chỉ hiện khi đã đăng nhập (ghép `auth:api` + `:business:domain`) |
 | Hiển thị | `feature:*:impl/presentation/` | UiState, ViewModel, UI |
@@ -97,7 +97,7 @@ Kết quả nghiệp vụ mà UI hiển thị như một trạng thái bình th�
 |---|---|
 | Sai mật khẩu | `Success(LoginOutcome.InvalidCredentials)` |
 | Đăng nhập đúng | `Success(LoginOutcome.LoggedIn(session))` |
-| Search không có Pokémon tên đó (API 404) | `Success(SearchOutcome.NotFound)` |
+| Search không có kết quả (API trả `items` rỗng, 404, hoặc `400 invalid_parameter` vì query backend không nhận) | `Success(SearchOutcome.NotFound)` |
 | Search offline và cache không có | `Failure(NoConnection)` — không biết Pokémon có tồn tại hay không |
 | Mở Details (vd. deeplink) với id không tồn tại | `Failure(NotFound)` — user đi theo link sai, không phải đang tìm kiếm → màn lỗi |
 | Chưa đăng nhập | `Success(AuthState.LoggedOut)` |

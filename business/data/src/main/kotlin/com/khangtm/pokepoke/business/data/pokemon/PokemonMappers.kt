@@ -6,13 +6,13 @@ import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDetailEntity
 import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDetailRow
 import com.khangtm.pokepoke.business.data.pokemon.db.PokemonEntity
 
-internal fun PokemonEntity.toModel(): PokemonSummary = PokemonSummary(id = id, name = name, imageUrl = imageUrl)
+internal fun PokemonEntity.toModel(): PokemonSummary = PokemonSummary(id = id, name = name, imageUrl = imageUrl, thumbnailUrl = thumbnailUrl)
 
 internal fun PokemonSummary.toEntity(listPosition: Int? = null): PokemonEntity =
-    PokemonEntity(id = id, name = name, imageUrl = imageUrl, listPosition = listPosition)
+    PokemonEntity(id, name, imageUrl, thumbnailUrl, listPosition)
 
 internal fun PokemonDetailRow.toModel(codec: PokemonJsonCodec): PokemonDetail = PokemonDetail(
-    summary = PokemonSummary(id = id, name = name, imageUrl = imageUrl),
+    summary = PokemonSummary(id = id, name = name, imageUrl = imageUrl, thumbnailUrl = thumbnailUrl),
     heightDecimeters = height,
     weightHectograms = weight,
     baseExperience = baseExperience,

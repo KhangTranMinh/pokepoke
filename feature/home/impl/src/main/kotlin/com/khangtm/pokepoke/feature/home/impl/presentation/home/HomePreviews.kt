@@ -13,8 +13,8 @@ import com.khangtm.pokepoke.ui.designsystem.PokeTheme
 
 /** Sample states shared by the previews and the screenshot tests. */
 internal object HomeSamples {
-    // `imageUrl = null` keeps previews and screenshots free of network access.
-    private fun pokemon(id: Int, name: String) = PokemonSummary(id, name, "")
+    // Empty image urls keep previews and screenshots free of network access.
+    private fun pokemon(id: Int, name: String) = PokemonSummary(id, name, "", "")
 
     val items = listOf(
         pokemon(1, "bulbasaur"), pokemon(2, "ivysaur"), pokemon(3, "venusaur"), pokemon(4, "charmander"),
@@ -30,7 +30,16 @@ internal object HomeSamples {
     val loadMoreError = content.copy(loadMore = LoadMoreState.Error(AppError.NoConnection))
     val endReached = content.copy(loadMore = LoadMoreState.EndReached)
     val searchLoading = content.copy(search = SearchUiState("pikachu", true, SearchResult.Loading))
-    val searchFound = content.copy(search = SearchUiState("pikachu", true, SearchResult.Found(pikachu, false)))
+    val searchFound = content.copy(search = SearchUiState("pikachu", true, SearchResult.Found(listOf(pikachu), false)))
+    val searchMany = content.copy(
+        search = SearchUiState(
+            "pikahcu", true,
+            SearchResult.Found(listOf(pikachu, pokemon(10080, "pikachu-rock-star"), pokemon(26, "raichu")), false),
+        ),
+    )
+    val searchOffline = content.copy(
+        search = SearchUiState("pika", true, SearchResult.Found(listOf(pikachu, pokemon(10080, "pikachu-rock-star")), true)),
+    )
     val searchNotFound = content.copy(search = SearchUiState("pikachuu", true, SearchResult.NotFound))
     val searchError = content.copy(search = SearchUiState("pikachu", true, SearchResult.Error(AppError.NoConnection)))
 }
@@ -43,6 +52,8 @@ internal class HomeStateProvider : PreviewParameterProvider<HomeUiState> {
         HomeSamples.initialError,
         HomeSamples.loadMoreError,
         HomeSamples.searchFound,
+        HomeSamples.searchMany,
+        HomeSamples.searchOffline,
         HomeSamples.searchNotFound,
     )
 }

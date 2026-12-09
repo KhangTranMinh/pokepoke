@@ -151,6 +151,7 @@ class SearchPokemonUseCaseTest {
 
     private val repository = FakePokemonRepository().apply {
         serverList = listOf(PokemonFixtures.bulbasaur, PokemonFixtures.pikachu)
+        serverDetails = mapOf(26 to PokemonFixtures.pikachuDetail.copy(summary = PokemonFixtures.raichu))
     }
     private val useCase = SearchPokemonUseCaseImpl(repository)
 
@@ -161,25 +162,53 @@ class SearchPokemonUseCaseTest {
     }
 
     @Test
-    fun `fetched pokemon is Found online and the query is normalized`() = runTest {
+    fun `online results are Found in server rank order and the query is normalized`() = runTest {
+        repository.serverSearch = mapOf("pikahcu" to listOf(PokemonFixtures.raichu, PokemonFixtures.pikachu))
         assertEquals(
-            AppResult.Success(SearchOutcome.Found(PokemonFixtures.pikachu, isOffline = false)),
-            useCase("  PikaChu "),
+            AppResult.Success(
+                SearchOutcome.Found(listOf(PokemonFixtures.raichu, PokemonFixtures.pikachu), isOffline = false),
+            ),
+            useCase("  PIKAHCU "),
         )
     }
 
     @Test
-    fun `offline with a cached pokemon is Found offline`() = runTest {
+    fun `online with several matches returns all of them`() = runTest {
+        repository.serverSearch = mapOf("saur" to listOf(PokemonFixtures.bulbasaur, PokemonFixtures.ivysaur))
+        assertEquals(
+            AppResult.Success(SearchOutcome.Found(listOf(PokemonFixtures.bulbasaur, PokemonFixtures.ivysaur), false)),
+            useCase("SAUR"),
+        )
+    }
+
+    @Test
+    fun `online with no results is NotFound`() = runTest {
+        assertEquals(AppResult.Success(SearchOutcome.NotFound), useCase("missingno"))
+    }
+
+    @Test
+    fun `offline with cached matches is Found offline in id order`() = runTest {
+        repository.seedSummary(PokemonFixtures.raichu)
         repository.seedSummary(PokemonFixtures.pikachu)
         repository.refreshError = DataError.Network.NoConnection
         assertEquals(
-            AppResult.Success(SearchOutcome.Found(PokemonFixtures.pikachu, isOffline = true)),
+            AppResult.Success(SearchOutcome.Found(listOf(PokemonFixtures.pikachu, PokemonFixtures.raichu), true)),
+            useCase("chu"),
+        )
+    }
+
+    @Test
+    fun `a timeout also falls back to the cache`() = runTest {
+        repository.seedSummary(PokemonFixtures.pikachu)
+        repository.refreshError = DataError.Network.Timeout
+        assertEquals(
+            AppResult.Success(SearchOutcome.Found(listOf(PokemonFixtures.pikachu), isOffline = true)),
             useCase("pikachu"),
         )
     }
 
     @Test
-    fun `offline without the pokemon in cache is NoConnection`() = runTest {
+    fun `offline without a cached match is NoConnection`() = runTest {
         repository.refreshError = DataError.Network.NoConnection
         assertEquals(AppResult.Failure(AppError.NoConnection), useCase("pikachu"))
     }
@@ -187,9 +216,9 @@ class SearchPokemonUseCaseTest {
     @Test
     fun `offline with a cache read error is that error`() = runTest {
         val cause = IllegalStateException("x")
-        repository.refreshError = DataError.Network.Timeout
+        repository.refreshError = DataError.Network.NoConnection
         val failing = object : PokemonRepository by repository {
-            override fun observeByNameOrId(query: String) = flowOf(
+            override fun observeSearchLocal(query: String, limit: Int) = flowOf(
                 DataResult.Failure(DataError.Local.Read(cause)),
             )
         }
@@ -197,14 +226,23 @@ class SearchPokemonUseCaseTest {
     }
 
     @Test
-    fun `404 from the API is a NotFound outcome not an error`() = runTest {
-        assertEquals(AppResult.Success(SearchOutcome.NotFound), useCase("missingno"))
+    fun `400 invalid_parameter from the API is a NotFound outcome`() = runTest {
+        repository.refreshError = DataError.Network.Http(400, "invalid_parameter")
+        assertEquals(AppResult.Success(SearchOutcome.NotFound), useCase("mr. mime"))
+    }
+
+    @Test
+    fun `404 is NotFound`() = runTest {
+        repository.refreshError = DataError.NotFound
+        assertEquals(AppResult.Success(SearchOutcome.NotFound), useCase("pikachu"))
     }
 
     @Test
     fun `other errors are failures`() = runTest {
-        repository.refreshError = DataError.Network.Http(503)
-        assertEquals(AppResult.Failure(AppError.Server(503)), useCase("pikachu"))
+        repository.refreshError = DataError.Network.Http(503, "not_ready")
+        assertEquals(AppResult.Failure(AppError.Server(503, "not_ready")), useCase("pikachu"))
+        repository.refreshError = DataError.Network.Http(400, "invalid_body")
+        assertEquals(AppResult.Failure(AppError.Server(400, "invalid_body")), useCase("pikachu"))
         val cause = IllegalStateException("x")
         repository.refreshError = DataError.Network.Parse(cause)
         assertEquals(AppResult.Failure(AppError.Unknown(cause)), useCase("pikachu"))
@@ -214,7 +252,7 @@ class SearchPokemonUseCaseTest {
     fun `fetched but unreadable cache is a failure`() = runTest {
         val cause = IllegalStateException("x")
         val failing = object : PokemonRepository by repository {
-            override fun observeByNameOrId(query: String) = flowOf(
+            override fun observeSummaries(ids: List<Int>) = flowOf(
                 DataResult.Failure(DataError.Local.Read(cause)),
             )
         }

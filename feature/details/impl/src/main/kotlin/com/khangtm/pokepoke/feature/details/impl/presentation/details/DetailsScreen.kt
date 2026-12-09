@@ -363,7 +363,7 @@ private fun EvolutionStageCard(stage: EvolutionStage, isCurrent: Boolean, onOpen
             horizontalArrangement = Arrangement.spacedBy(PokeSpacing.md),
         ) {
             RemoteImage(
-                url = stage.pokemon.imageUrl,
+                url = stage.pokemon.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier.size(EvolutionImageSize),
             )

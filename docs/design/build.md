@@ -244,7 +244,7 @@ Cấu hình trong `pokepoke.android.application` (module library **không** có 
 - applicationId (từ T24, build type không đổi applicationId; `devDebug` / `qaDebug` / `qaRelease` / `stgDebug` / `stgRelease` / `prodDebug` / `prodRelease`): `com.khangtm.pokepoke.dev`, `com.khangtm.pokepoke.qa` (qaDebug và qaRelease), `com.khangtm.pokepoke.stg`, `com.khangtm.pokepoke` (prodDebug và prodRelease). Các môi trường (flavor) cài song song được. versionName ví dụ `1.0.0-dev-debug`, `1.0.0-qa-debug`, `1.0.0-qa`, `1.0.0-stg`, `1.0.0-debug` (prodDebug), `1.0.0` (prodRelease).
 - **Hệ quả của việc debug và release cùng package:** qa / stg debug và release cùng khóa ký (debug) nên cài đè lên nhau được và giữ dữ liệu; `prodDebug` (khóa debug) và `prodRelease` (khóa release) khác chữ ký nên muốn chạy bản này trên máy đang có bản kia phải gỡ app trước.
 - **`stg` (staging, từ T15i)**: môi trường giữa qa và prod. Giống qa ở mọi điểm (khóa debug, có `:debugtool`, phát qua Firebase project của qa, chỉ từ branch `release/*`), khác: applicationId / tên app / deeplink riêng, nhóm tester `stg`, và **chỉ phát tay** (§12.2).
-- `@BaseUrl` trong Hilt module của `:app` = `BuildConfig.BASE_URL`. Giá trị theo môi trường **không** nằm trong `build-logic`: đọc từ `configs/env/config.toml` (§4b). PokeAPI chỉ có một môi trường nên `BASE_URL` chỉ khai báo ở `[common]`.
+- `@BaseUrl` trong Hilt module của `:app` = `BuildConfig.BASE_URL`. Giá trị theo môi trường **không** nằm trong `build-logic`: đọc từ `configs/env/config.toml` (§4b). `BASE_URL` khai báo ở từng flavor (từ T25b): `dev` → `https://pokepoke-dev.duckdns.org/`, `qa` và `stg` → `https://pokepoke-qa.duckdns.org/`, `prod` → `https://pokepoke-prod.duckdns.org/` (backend Pokepoke, path API có tiền tố `v1/`; mọi môi trường đều HTTPS).
 - **Override `app_name` theo flavor** (ngoại lệ duy nhất của luật "string chỉ ở `:ui:translation`", CLAUDE.md): file `app/src/<flavor>/res/values/non-translation.xml` chỉ được **override key đã có** trong `:ui:translation` (hiện chỉ `app_name`), không thêm key mới, không có `values-vi`. Resource của `:app` thắng resource của library khi merge nên không lỗi trùng; áp dụng cho launcher và mọi chỗ dùng `R.string.app_name`.
 
 **Signing** — file ở `configs/signing/`:
@@ -312,24 +312,27 @@ Giá trị khác nhau giữa dev / qa / stg / prod (URL, cờ, secret) là **d�
 
 ```toml
 # configs/env/config.toml
-[common]                 # mọi flavor; flavor ghi đè key trùng tên
-BASE_URL = "https://pokeapi.co/api/v2/"
+[common]                 # mọi flavor; flavor ghi đè key trùng tên (hiện để rỗng: BASE_URL khác nhau theo flavor)
 
 # Deeplink theo môi trường (deeplinks.md §1). Tạm thời: dev / qa / stg gắn tên môi trường vào scheme và host
 # để cài song song không tranh link với nhau; prod giữ giá trị gốc.
 [dev]
+BASE_URL = "https://pokepoke-dev.duckdns.org/"
 DEEPLINK_SCHEME = "pokepoke-dev"
 DEEPLINK_HOST = "dev.pokepoke.com"
 
 [qa]
+BASE_URL = "https://pokepoke-qa.duckdns.org/"
 DEEPLINK_SCHEME = "pokepoke-qa"
 DEEPLINK_HOST = "qa.pokepoke.com"
 
 [stg]
+BASE_URL = "https://pokepoke-qa.duckdns.org/"     # stg dùng chung backend qa
 DEEPLINK_SCHEME = "pokepoke-stg"
 DEEPLINK_HOST = "stg.pokepoke.com"
 
 [prod]
+BASE_URL = "https://pokepoke-prod.duckdns.org/"
 DEEPLINK_SCHEME = "pokepoke"
 DEEPLINK_HOST = "pokepoke.com"
 ```

@@ -44,6 +44,12 @@ class HomeScreenshotTest {
     fun searchFound() = capture("home_search_found", HomeSamples.searchFound)
 
     @Test
+    fun searchMany() = capture("home_search_many", HomeSamples.searchMany)
+
+    @Test
+    fun searchOffline() = capture("home_search_offline", HomeSamples.searchOffline)
+
+    @Test
     fun searchNotFound() = capture("home_search_not_found", HomeSamples.searchNotFound)
 
     @Test

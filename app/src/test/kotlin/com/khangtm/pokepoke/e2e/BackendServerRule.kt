@@ -9,11 +9,11 @@ import mockwebserver3.RecordedRequest
 import org.junit.rules.ExternalResource
 
 /**
- * MockWebServer that plays PokeAPI with the real-shaped JSON samples of `:business:data`
+ * MockWebServer that plays the Pokepoke backend with the real backend JSON samples of `:business:data`
  * (`business/data/src/test/resources`). Unknown paths are 404. Must run before the Hilt rule: the Hilt test module
  * reads [baseUrl] when the singleton component is built.
  */
-class PokeApiServerRule : ExternalResource() {
+class BackendServerRule : ExternalResource() {
 
     private lateinit var server: MockWebServer
 
@@ -42,31 +42,29 @@ class PokeApiServerRule : ExternalResource() {
         val url = request.url
         val path = url.encodedPath
         val body = when {
-            path == "/pokemon" ->
+            path == "/v1/pokemon" ->
                 // Only the first page has items; later pages are empty so "reach end" does not duplicate them.
-                if (url.queryParameter("offset") == "0") sample("pokemon_list.json") else EMPTY_PAGE
+                if (url.queryParameter("offset") == "0") sample("backend_list.json") else EMPTY_PAGE
             else -> ROUTES[path]?.let(::sample)
         } ?: return MockResponse.Builder().code(404).body("{}").build()
         return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body(body).build()
     }
 
     companion object {
-        private val EMPTY_PAGE = """{"count":1302,"next":null,"previous":null,"results":[]}"""
+        private val EMPTY_PAGE = """{"offset":20,"limit":20,"total":1351,"items":[]}"""
 
+        /** Any search query gets the `pikahcu` sample (the real response of the backend). */
         private val ROUTES = mapOf(
-            "/pokemon/1" to "pokemon_1.json",
-            "/pokemon/25" to "pokemon_25.json",
-            "/pokemon-species/1" to "species_1.json",
-            "/pokemon-species/25" to "species_25.json",
-            "/evolution-chain/1" to "evolution_chain_1.json",
-            "/evolution-chain/10" to "evolution_chain_10.json",
+            "/v1/pokemon/1" to "backend_detail_1.json",
+            "/v1/pokemon/25" to "backend_detail_25.json",
+            "/v1/pokemon/search" to "backend_search_pikahcu.json",
         )
 
         @Volatile
         private var current: MockWebServer? = null
 
         val baseUrl: String
-            get() = checkNotNull(current) { "PokeApiServerRule must be a rule of the test" }.url("/").toString()
+            get() = checkNotNull(current) { "BackendServerRule must be a rule of the test" }.url("/").toString()
 
         /** Gradle runs unit tests with the module directory as the working directory. */
         private fun sample(name: String): String =

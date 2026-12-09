@@ -347,7 +347,8 @@ Một chỗ duy nhất cho business cốt lõi của app (Pokémon §8, Favourit
 ```kotlin
 package com.khangtm.pokepoke.business.domain.pokemon
 
-data class PokemonSummary(val id: Int, val name: String, val imageUrl: String)
+/** thumbnailUrl: list / grid / favourite / cây tiến hóa; imageUrl (artwork lớn): header Details. Cả hai là URL tuyệt đối do backend trả. */
+data class PokemonSummary(val id: Int, val name: String, val imageUrl: String, val thumbnailUrl: String)
 
 data class PokemonDetail(
     val summary: PokemonSummary,
@@ -405,23 +406,24 @@ interface PokemonRepository {
     /** null = chưa từng lưu trang nào. */
     fun observeTotalCount(): Flow<DataResult<Int?>>
     fun observeDetail(id: Int): Flow<DataResult<PokemonDetail>>
-    /** query đã chuẩn hóa (trim, lowercase). Toàn số → so id; còn lại → so name. */
-    fun observeByNameOrId(query: String): Flow<DataResult<PokemonSummary>>
+    /** Tìm offline trong storage: query đã chuẩn hóa (trim, lowercase) là một phần của name, hoặc toàn số và bằng id. Sắp theo id, tối đa `limit`, rỗng nếu không có. */
+    fun observeSearchLocal(query: String, limit: Int): Flow<DataResult<List<PokemonSummary>>>
     /** Giữ thứ tự của `ids`, bỏ id không có trong storage. */
     fun observeSummaries(ids: List<Int>): Flow<DataResult<List<PokemonSummary>>>
 
     /** Tải trang [offset, offset + limit) từ API rồi lưu (gán vị trí offset + index, cập nhật totalCount; không đụng detail). */
     suspend fun refreshPage(offset: Int, limit: Int): DataResult<Unit>
-    /** query đã chuẩn hóa. Tải một Pokémon theo tên / id rồi lưu summary (không đổi vị trí list, không đụng detail). 404 → Failure(NotFound). */
-    suspend fun refreshByNameOrId(query: String): DataResult<Unit>
-    /** Tải detail (pokemon → species → evolution-chain) rồi lưu summary + detail trong một transaction (không đổi vị trí list). */
+    /** query đã chuẩn hóa. Tìm gần đúng trên server: lưu summary của từng kết quả (không đổi vị trí list, không đụng detail), trả id theo thứ tự xếp hạng của server (rỗng = không có). Đọc lại bằng observeSummaries. */
+    suspend fun refreshSearch(query: String): DataResult<List<Int>>
+    /** Tải detail gộp (một request) rồi lưu summary + detail trong một transaction (không đổi vị trí list). */
     suspend fun refreshDetail(id: Int): DataResult<Unit>
 }
 
 const val POKEMON_PAGE_SIZE = 20
+const val POKEMON_SEARCH_LIMIT = 20   // backend cho 1..50
 data class PageResult(val visibleCount: Int, val isOffline: Boolean, val endReached: Boolean)
 sealed interface SearchOutcome {
-    data class Found(val pokemon: PokemonSummary, val isOffline: Boolean) : SearchOutcome
+    data class Found(val items: List<PokemonSummary>, val isOffline: Boolean) : SearchOutcome   // items không rỗng
     data object NotFound : SearchOutcome
 }
 
@@ -438,89 +440,63 @@ Use case (`Impl` chỉ inject `PokemonRepository`). Kiểm tra offline nằm tro
   - `Fetched` → `Success(PageResult(target, isOffline = false, endReached))`.
   - `Offline` → `repository.observeList(target).first()`: `Success(list)` và `list.size > offset` → `Success(PageResult(target, isOffline = true, endReached))`; `Success` nhưng không có thêm item → `Failure(AppError.NoConnection)`; `Failure(e)` → `Failure(e.toAppError())`.
   - `Failed(e)` → `Failure(e.toAppError())`.
-- `SearchPokemon(query)`: `q = query.trim().lowercase()` (rỗng → `Success(NotFound)`); `runNetworkFirst({ true }) { repository.refreshByNameOrId(q) }`:
-  - `Fetched` → `observeByNameOrId(q).first()` → `Success(Found(it, isOffline = false))` / Failure theo `toAppError()`.
-  - `Offline` → `observeByNameOrId(q).first()` → `Success(Found(it, isOffline = true))`; `Failure(NotFound)` → `Failure(NoConnection)` (không biết có tồn tại hay không).
-  - `Failed(DataError.NotFound)` (API 404) → `Success(SearchOutcome.NotFound)`; `Failed(e)` khác → `Failure(e.toAppError())`.
+- `SearchPokemon(query)`: `q = query.trim().lowercase()` (rỗng → `Success(NotFound)`); `repository.refreshSearch(q)` (không dùng `runNetworkFirst` vì cần danh sách id):
+  - `Success(ids)`: rỗng → `Success(NotFound)`; còn lại `observeSummaries(ids).first()` → `Success(Found(items, isOffline = false))` (đọc ra rỗng → `NotFound`; `Failure(e)` → `Failure(e.toAppError())`).
+  - `Failure(Network.NoConnection | Network.Timeout)` (cùng luật `runNetworkFirst`) → `observeSearchLocal(q, POKEMON_SEARCH_LIMIT).first()`: có kết quả → `Success(Found(items, isOffline = true))`; rỗng → `Failure(NoConnection)` (không biết server có hay không); `Failure(e)` → `Failure(e.toAppError())`.
+  - `Failure(NotFound)` → `Success(NotFound)`; `Failure(Http(400, "invalid_parameter"))` (query backend không nhận, vd. có dấu cách / ký tự lạ) → `Success(NotFound)`; lỗi khác → `Failure(e.toAppError())`.
 - `ObservePokemonDetail(id)` = `networkFirst({ true }, fetch = { repository.refreshDetail(id) }, observe = { repository.observeDetail(id) })`.
 
 testFixtures:
-- `FakePokemonRepository` — in-memory, cùng luật merge với data. Có "server" giả do test cấu hình: `serverList: List<PokemonSummary>`, `serverDetails: Map<Int, PokemonDetail>`; `refreshPage` / `refreshByNameOrId` / `refreshDetail` chép từ server giả vào storage giả (không có trên server → `Failure(NotFound)`); `var refreshError: DataError?` (khác null → mọi `refresh*` trả Failure đó, storage không đổi); `var failWith: DataError?` (khác null → mọi hàm trả Failure); seed storage trực tiếp: `seedList(items, offset, totalCount)`, `seedSummary(summary)`, `seedDetail(detail)`; đếm lời gọi `refreshCalls`.
-- `PokemonFixtures` (bulbasaur/ivysaur/venusaur, eevee với 8 nhánh, pikachu).
+- `FakePokemonRepository` — in-memory, cùng luật merge với data. Có "server" giả do test cấu hình: `serverList: List<PokemonSummary>`, `serverDetails: Map<Int, PokemonDetail>`; `refreshPage` / `refreshDetail` chép từ server giả vào storage giả (detail không có trên server → `Failure(NotFound)`); `refreshSearch` trả `serverSearch[q]` (`Map<String, List<PokemonSummary>>`, có thứ tự xếp hạng) nếu có, không thì các Pokémon đã biết có name chứa `q` / id bằng `q`, và lưu summary; `var refreshError: DataError?` (khác null → mọi `refresh*` trả Failure đó, storage không đổi); `var failWith: DataError?` (khác null → mọi hàm trả Failure); seed storage trực tiếp: `seedList(items, offset, totalCount)`, `seedSummary(summary)`, `seedDetail(detail)`; đếm lời gọi `refreshCalls`.
+- `PokemonFixtures` (bulbasaur/ivysaur/venusaur, eevee với 8 nhánh, pikachu; URL ảnh giống JSON mẫu thật, host dev).
 - Use case là `fun interface` → ViewModel test fake bằng lambda.
 
 ### 8.2. `:business:data` — API, DTO, Room, cài đặt repository
 
-Android library (`pokepoke.android.library` + `pokepoke.hilt` + `pokepoke.room` + `pokepoke.kotlin.serialization`), namespace `com.khangtm.pokepoke.business.data`, phần Pokémon ở sub-package `.pokemon`. **Mọi thứ `internal`**; Hilt module (`...business.data.di`) bind `PokemonRepository`, cung cấp `PokemonApi` (`apiServiceFactory.create()`) và `PokemonDatabase` (`@Singleton`). Phụ thuộc: `api(projects.business.domain)`, `implementation(projects.core.network)`, `implementation(projects.core.connectivity)`; test: `testFixtures(projects.core.network)` (`createTestApiServiceFactory`), `testFixtures(projects.core.connectivity)` (`FakeNetworkMonitor`), MockWebServer, JSON mẫu thật của PokeAPI trong `src/test/resources`.
+Android library (`pokepoke.android.library` + `pokepoke.hilt` + `pokepoke.room` + `pokepoke.kotlin.serialization`), namespace `com.khangtm.pokepoke.business.data`, phần Pokémon ở sub-package `.pokemon`. **Mọi thứ `internal`**; Hilt module (`...business.data.di`) bind `PokemonRepository`, cung cấp `PokemonApi` (`apiServiceFactory.create()`) và `PokemonDatabase` (`@Singleton`). Phụ thuộc: `api(projects.business.domain)`, `implementation(projects.core.network)`, `implementation(projects.core.connectivity)`; test: `testFixtures(projects.core.network)` (`createTestApiServiceFactory`), `testFixtures(projects.core.connectivity)` (`FakeNetworkMonitor`), MockWebServer, JSON mẫu **thật** lấy từ backend dev (`curl` list / detail 1, 25, 133 / search `pikahcu`, không sửa) trong `src/test/resources/backend_*.json`.
 
 
 ```kotlin
-// toàn bộ DTO là internal
+// toàn bộ DTO là internal; hợp đồng: pokepoke-backend docs/api.md §2–§3. Json của :core:network: ignoreUnknownKeys.
 internal interface PokemonApi {
-    @GET("pokemon") suspend fun list(@Query("offset") offset: Int, @Query("limit") limit: Int): PokemonListDto
-    @GET("pokemon/{idOrName}") suspend fun pokemonBasic(@Path("idOrName") idOrName: String): PokemonBasicDto
-    @GET("pokemon/{id}") suspend fun pokemonDetail(@Path("id") id: Int): PokemonDto
-    @GET("pokemon-species/{id}") suspend fun species(@Path("id") id: Int): SpeciesDto
-    @GET("evolution-chain/{id}") suspend fun evolutionChain(@Path("id") id: Int): EvolutionChainDto
+    @GET("v1/pokemon") suspend fun list(@Query("offset") offset: Int, @Query("limit") limit: Int): PokemonListDto
+    @GET("v1/pokemon/{id}") suspend fun detail(@Path("id") id: Int): PokemonDetailDto
+    @GET("v1/pokemon/search") suspend fun search(@Query("q") query: String, @Query("limit") limit: Int): PokemonSearchDto
 }
-@Serializable data class PokemonDto(
-    val id: Int, val name: String, val height: Int, val weight: Int,
-    @SerialName("base_experience") val baseExperience: Int? = null,
-    val types: List<TypeSlotDto>, val abilities: List<AbilitySlotDto>, val stats: List<StatDto>,
-    val sprites: SpritesDto, val species: NamedResourceDto,
+@Serializable data class PokemonItemDto(val id: Int, val name: String, val imageUrl: String, val thumbnailUrl: String)  // `types` bỏ qua
+@Serializable data class PokemonListDto(val total: Int, val items: List<PokemonItemDto>)
+@Serializable data class PokemonSearchDto(val items: List<PokemonItemDto>)
+@Serializable data class PokemonDetailDto(
+    val id: Int, val name: String, val imageUrl: String, val thumbnailUrl: String,
+    val heightDecimeters: Int, val weightHectograms: Int, val baseExperience: Int? = null,
+    val types: List<String>, val abilities: List<AbilityDto>, val stats: List<StatDto>, val evolutionChain: EvolutionNodeDto,
 )
-@Serializable data class PokemonListDto(val count: Int, val results: List<NamedResourceDto>)
-@Serializable data class NamedResourceDto(val name: String, val url: String)
-@Serializable data class PokemonBasicDto(val id: Int, val name: String)
-@Serializable data class TypeSlotDto(val slot: Int, val type: NamedResourceDto)
-@Serializable data class AbilitySlotDto(val slot: Int, @SerialName("is_hidden") val isHidden: Boolean, val ability: NamedResourceDto)
-@Serializable data class StatDto(@SerialName("base_stat") val baseStat: Int, val stat: NamedResourceDto)
-@Serializable data class SpritesDto(val other: OtherSpritesDto? = null)
-@Serializable data class OtherSpritesDto(@SerialName("official-artwork") val officialArtwork: ArtworkDto? = null)
-@Serializable data class ArtworkDto(@SerialName("front_default") val frontDefault: String? = null)
-@Serializable data class SpeciesDto(@SerialName("evolution_chain") val evolutionChain: UrlDto)
-@Serializable data class UrlDto(val url: String)
-@Serializable data class EvolutionChainDto(val chain: ChainLinkDto)
-@Serializable data class ChainLinkDto(
-    val species: NamedResourceDto,
-    @SerialName("evolution_details") val evolutionDetails: List<EvolutionDetailDto> = emptyList(),
-    @SerialName("evolves_to") val evolvesTo: List<ChainLinkDto> = emptyList(),
-)
-@Serializable data class EvolutionDetailDto(
-    val trigger: NamedResourceDto, @SerialName("min_level") val minLevel: Int? = null, val item: NamedResourceDto? = null,
-)
+@Serializable data class AbilityDto(val name: String, val isHidden: Boolean)
+@Serializable data class StatDto(val name: String, val baseValue: Int)
+@Serializable data class EvolutionNodeDto(val pokemon: PokemonItemDto, val condition: EvolutionConditionDto? = null, val evolvesTo: List<EvolutionNodeDto> = emptyList())
+@Serializable data class EvolutionConditionDto(val trigger: String, val minLevel: Int? = null, val item: String? = null)
 ```
 
 Mapper:
-- `NamedResourceDto` → `PokemonSummary(id = PokemonImageUrls.idFromResourceUrl(url), name, imageUrl = PokemonImageUrls.artworkUrl(id))` (bỏ item không parse được id). `PokemonBasicDto` → summary tương tự.
-- Detail: gọi 3 API + map **trong một** `dataResultOf({ it.toNetworkDataError(errorCodeParser) })`. Thứ tự: `pokemonDetail(id)` → species id = `idFromResourceUrl(species.url)` → `species(speciesId)` → chain id = `idFromResourceUrl(evolutionChain.url)` → `evolutionChain(chainId)` → map. Ảnh: `sprites.other.officialArtwork.frontDefault ?: artworkUrl(id)`. Stage tiến hóa: `PokemonSummary(speciesId, species.name, artworkUrl(speciesId))`; condition = `evolutionDetails.firstOrNull()`.
-
-```kotlin
-// PokemonImageUrls.kt (internal) — nơi duy nhất chứa quy ước URL ảnh
-internal object PokemonImageUrls {
-    const val ARTWORK_BASE_URL =
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
-    fun artworkUrl(id: Int): String = "$ARTWORK_BASE_URL$id.png"
-    /** ".../pokemon/25/", ".../pokemon-species/25/", ".../evolution-chain/10/" → id; không parse được → null */
-    fun idFromResourceUrl(url: String): Int?
-}
-```
+- `PokemonItemDto` → `PokemonSummary(id, name, imageUrl, thumbnailUrl)` (không còn dựng URL ảnh hay tách id từ URL: `PokemonImageUrls` đã bỏ).
+- Detail = **một** request (`api.detail(id)`) trong `refresh(...)`. `types` / `stats[].name` / `abilities[].name` / `condition.trigger` là key PokeAPI: map qua `PokemonType.fromKey` / `StatType.fromKey` / `EvolutionTrigger.fromKey` như cũ (key lạ → `UNKNOWN` / `OTHER`). Cây tiến hóa map đệ quy; `condition` của gốc luôn `null`.
+- `refreshSearch(q)`: `api.search(q, POKEMON_SEARCH_LIMIT)` → `dao.saveSummaries(...)` (một transaction, không đổi vị trí list, không đụng detail) → trả id theo thứ tự server. Offline → `Network.NoConnection` ngay.
 
 `internal class PokemonRepositoryImpl(api, dao, networkMonitor, @IoDispatcher)`:
 - `refresh*`: `networkMonitor.isOnlineNow() == false` → `Failure(Network.NoConnection)` ngay, không gọi API (không chờ timeout); còn lại = `dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { api… → map }.flatMap { dataResultOf({ DataError.Local.Write(it) }) { dao.save…(it) } }`: lỗi network / map → `Network.*` / `NotFound`, storage không đổi; lỗi ghi → `Local.Write`.
-- `observe*` = Flow của DAO bọc `asDataResult { DataError.Local.Read(it) }` (Flow tạo lười trong `flow { emitAll(...) }`, decisions.md T13); `observeDetail` / `observeByNameOrId` map `null` → `Failure(NotFound)`.
-- DAO (`abstract class`) có `saveList(items, offset, totalCount)`, `saveSummary(summary)`, `saveDetail(detail)` (đều `@Transaction`) — luật merge bên dưới.
+- `observe*` = Flow của DAO bọc `asDataResult { DataError.Local.Read(it) }` (Flow tạo lười trong `flow { emitAll(...) }`, decisions.md T13); `observeDetail` map `null` → `Failure(NotFound)`.
+- DAO (`abstract class`) có `saveList(items, offset, totalCount)`, `saveSummary(...)`, `saveSummaries(items)`, `saveDetail(detail)` (đều `@Transaction`), `observeSearch(query, id, limit)` (`instr(name, :query) > 0 OR id = :id ORDER BY id`, dùng `instr` thay `LIKE` để `%` / `_` là ký tự thường) — luật merge bên dưới.
 
-Room `PokemonDatabase` (`pokemon.db`, version 1, `fallbackToDestructiveMigration(dropAllTables = true)` vì là cache):
+Room `PokemonDatabase` (`pokemon.db`, version 2 — T25b thêm `thumbnail_url`; schema xuất ở `business/data/schemas/`, `fallbackToDestructiveMigration(dropAllTables = true)` vì là cache):
 
 | Bảng | Cột |
 |---|---|
-| `pokemon` | `id` INT PK, `name` TEXT, `image_url` TEXT, `list_position` INT NULL (index), index `name` |
+| `pokemon` | `id` INT PK, `name` TEXT, `image_url` TEXT, `thumbnail_url` TEXT, `list_position` INT NULL (index), index `name` |
 | `pokemon_detail` | `pokemon_id` INT PK, `height` INT, `weight` INT, `base_experience` INT NULL, `types_json`, `abilities_json`, `stats_json`, `evolution_json` TEXT, `updated_at` INT |
 | `list_meta` | `id` INT PK (luôn 0), `total_count` INT |
 
 - JSON column dùng `@Serializable` record **internal** (không gắn `@Serializable` lên business model).
-- `saveList` trong transaction: với mỗi item → `INSERT OR IGNORE` + `UPDATE name, image_url`; `UPDATE pokemon SET list_position = NULL WHERE list_position = :pos AND id != :id`; `UPDATE pokemon SET list_position = :pos WHERE id = :id`; upsert `list_meta`.
+- `saveList` trong transaction: với mỗi item → `INSERT OR IGNORE` + `UPDATE name, image_url, thumbnail_url`; `UPDATE pokemon SET list_position = NULL WHERE list_position = :pos AND id != :id`; `UPDATE pokemon SET list_position = :pos WHERE id = :id`; upsert `list_meta`.
 - `saveSummary` không đổi `list_position`, không đụng detail; `saveDetail` = `saveSummary(detail.summary)` + upsert detail, không đổi vị trí.
 
 ## 8b. Core business: Favourite (trong `:business:domain` / `:business:data`)

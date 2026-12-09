@@ -89,119 +89,140 @@ class PokemonRepositoryImplTest {
 
     private fun failure(error: DataError) = DataResult.Failure(error)
 
-    private fun serveDetailChain() {
-        routes.json("/pokemon/1", "pokemon_1.json")
-        routes.json("/pokemon-species/1", "species_1.json")
-        routes.json("/evolution-chain/1", "evolution_chain_1.json")
-    }
-
     private suspend fun assertNothingStored(repository: PokemonRepository) {
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(100).first().value())
         assertEquals(null, repository.observeTotalCount().first().value())
         assertEquals(failure(DataError.NotFound), repository.observeDetail(1).first())
-        assertEquals(failure(DataError.NotFound), repository.observeByNameOrId("1").first())
+        assertEquals(emptyList<PokemonSummary>(), repository.observeSearchLocal("a", 100).first().value())
     }
 
     // ---- refreshPage
 
     @Test
     fun `refreshPage saves the page with positions and the total count`() = runTest {
-        routes.json("/pokemon", "pokemon_list.json")
+        routes.json("/v1/pokemon", "backend_list.json")
         val repository = repository()
 
-        assertEquals(success, repository.refreshPage(offset = 0, limit = 3))
+        assertEquals(success, repository.refreshPage(offset = 0, limit = 20))
 
-        assertEquals(
-            listOf(PokemonFixtures.bulbasaur, PokemonFixtures.ivysaur, PokemonFixtures.venusaur),
-            repository.observeList(10).first().value(),
-        )
-        assertEquals(1302, repository.observeTotalCount().first().value())
-        val request = server.takeRequest()
-        assertEquals("offset=0&limit=3", request.url.query)
+        val stored = repository.observeList(100).first().value()
+        assertEquals(20, stored.size)
+        assertEquals(listOf(PokemonFixtures.bulbasaur, PokemonFixtures.ivysaur, PokemonFixtures.venusaur), stored.take(3))
+        assertEquals(1351, repository.observeTotalCount().first().value())
+        assertEquals("offset=0&limit=20", server.takeRequest().url.query)
     }
 
     @Test
     fun `refreshPage at an offset assigns positions from the offset`() = runTest {
-        routes.json("/pokemon", "pokemon_list.json")
+        routes.json("/v1/pokemon", "backend_list.json")
         val repository = repository()
-        repository.refreshPage(offset = 3, limit = 3)
-        assertEquals(listOf(1, 2, 3), repository.observeList(100).first().value().map { it.id })
-        assertEquals(3, repository.observeList(100).first().value().size)
-        assertEquals("offset=3&limit=3", server.takeRequest().url.query)
+        database.pokemonDao().saveList(listOf(PokemonFixtures.pikachu.toEntity()), 0, 1351)
+
+        repository.refreshPage(offset = 20, limit = 20)
+
+        val ids = repository.observeList(100).first().value().map { it.id }
+        assertEquals(listOf(25) + (1..20), ids)
+        assertEquals("offset=20&limit=20", server.takeRequest().url.query)
     }
 
     @Test
-    fun `refreshPage keeps a stored detail and skips items without a readable id`() = runTest {
+    fun `refreshPage keeps a stored detail`() = runTest {
         val dao = database.pokemonDao()
         dao.saveDetail(
             PokemonFixtures.bulbasaur.toEntity(),
             PokemonFixtures.bulbasaurDetail.toEntity(PokemonJsonCodec(), updatedAt = 1),
         )
-        routes.json("/pokemon", "pokemon_list_unparseable.json")
+        routes.json("/v1/pokemon", "backend_list.json")
         val repository = repository()
 
-        assertEquals(success, repository.refreshPage(0, 3))
+        assertEquals(success, repository.refreshPage(0, 20))
 
-        assertEquals(
-            listOf(PokemonFixtures.bulbasaur, PokemonFixtures.venusaur),
-            repository.observeList(10).first().value(),
-        )
+        assertEquals(PokemonFixtures.bulbasaur, repository.observeList(1).first().value().single())
         assertEquals(PokemonFixtures.bulbasaurDetail, repository.observeDetail(1).first().value())
     }
 
-    // ---- refreshByNameOrId
+    // ---- refreshSearch
 
     @Test
-    fun `refreshByNameOrId saves the summary without a list position`() = runTest {
-        routes.json("/pokemon/pikachu", "pokemon_25.json")
+    fun `refreshSearch saves every result without a list position and returns the ids in rank order`() = runTest {
+        routes.json("/v1/pokemon/search", "backend_search_pikahcu.json")
         val repository = repository()
 
-        assertEquals(success, repository.refreshByNameOrId("pikachu"))
+        val ids = repository.refreshSearch("pikahcu").value()
 
-        assertEquals(PokemonFixtures.pikachu, repository.observeByNameOrId("pikachu").first().value())
+        assertEquals(14, ids.size)
+        assertEquals(listOf(25, 10083, 10199), ids.take(3))
+        val request = server.takeRequest()
+        assertEquals("q=pikahcu&limit=20", request.url.query)
+        val stored = repository.observeSummaries(ids).first().value()
+        assertEquals(ids, stored.map { it.id })
+        assertEquals(PokemonFixtures.pikachu, stored.first())
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(10).first().value())
     }
 
     @Test
-    fun `refreshByNameOrId keeps the list position and the detail`() = runTest {
+    fun `refreshSearch keeps the list position and the detail`() = runTest {
         val dao = database.pokemonDao()
         dao.saveList(listOf(PokemonFixtures.pikachu.toEntity(), PokemonFixtures.raichu.toEntity()), 0, 2)
         dao.saveDetail(
             PokemonFixtures.pikachu.toEntity(),
             PokemonFixtures.pikachuDetail.toEntity(PokemonJsonCodec(), updatedAt = 1),
         )
-        routes.json("/pokemon/25", "pokemon_25.json")
+        routes.json("/v1/pokemon/search", "backend_search_pikahcu.json")
         val repository = repository()
 
-        assertEquals(success, repository.refreshByNameOrId("25"))
+        repository.refreshSearch("pikahcu").value()
 
         assertEquals(listOf(PokemonFixtures.pikachu, PokemonFixtures.raichu), repository.observeList(10).first().value())
         assertEquals(PokemonFixtures.pikachuDetail, repository.observeDetail(25).first().value())
     }
 
     @Test
-    fun `refreshByNameOrId with an unknown name is NotFound and stores nothing`() = runTest {
+    fun `refreshSearch with no results returns an empty list`() = runTest {
+        routes.respond("/v1/pokemon/search", 200, """{"query":"zzzz","items":[]}""")
         val repository = repository()
-        assertEquals(failure(DataError.NotFound), repository.refreshByNameOrId("missingno"))
+        assertEquals(DataResult.Success(emptyList<Int>()), repository.refreshSearch("zzzz"))
         assertNothingStored(repository)
+    }
+
+    @Test
+    fun `refreshSearch of a query the backend rejects is Http 400 with its code`() = runTest {
+        routes.respond(
+            "/v1/pokemon/search", 400,
+            """{"error":{"code":"invalid_parameter","message":"q must be 1 to 50 characters","requestId":"r"}}""",
+        )
+        assertEquals(failure(DataError.Network.Http(400, "invalid_parameter")), repository().refreshSearch("a b"))
+    }
+
+    // ---- observeSearchLocal
+
+    @Test
+    fun `observeSearchLocal finds a cached pokemon by part of the name or by id`() = runTest {
+        val repository = repository()
+        routes.json("/v1/pokemon", "backend_list.json")
+        repository.refreshPage(0, 20)
+
+        assertEquals(listOf(PokemonFixtures.ivysaur), repository.observeSearchLocal("ivy", 10).first().value())
+        assertEquals(listOf(PokemonFixtures.ivysaur), repository.observeSearchLocal("2", 10).first().value().filter { it.id == 2 })
+        assertEquals(3, repository.observeSearchLocal("saur", 10).first().value().size)
     }
 
     // ---- refreshDetail
 
     @Test
-    fun `refreshDetail calls pokemon then species then evolution chain and saves the detail`() = runTest {
-        serveDetailChain()
+    fun `refreshDetail is a single request and saves the detail`() = runTest {
+        routes.json("/v1/pokemon/1", "backend_detail_1.json")
         val repository = repository()
 
         assertEquals(success, repository.refreshDetail(1))
 
-        assertEquals(listOf("/pokemon/1", "/pokemon-species/1", "/evolution-chain/1"), routes.paths)
+        assertEquals(listOf("/v1/pokemon/1"), routes.paths)
         assertEquals(PokemonFixtures.bulbasaurDetail, repository.observeDetail(1).first().value())
     }
 
     @Test
     fun `refreshDetail does not change the list position and does not add the pokemon to the list`() = runTest {
-        serveDetailChain()
+        routes.json("/v1/pokemon/1", "backend_detail_1.json")
         val repository = repository()
         database.pokemonDao().saveList(listOf(PokemonFixtures.bulbasaur, PokemonFixtures.ivysaur).map { it.toEntity() }, 0, 2)
 
@@ -212,9 +233,7 @@ class PokemonRepositoryImplTest {
 
     @Test
     fun `refreshDetail of a pokemon outside the list does not give it a list position`() = runTest {
-        routes.json("/pokemon/25", "pokemon_25.json")
-        routes.json("/pokemon-species/25", "species_25.json")
-        routes.json("/evolution-chain/10", "evolution_chain_10.json")
+        routes.json("/v1/pokemon/25", "backend_detail_25.json")
         val repository = repository()
 
         assertEquals(success, repository.refreshDetail(25))
@@ -222,73 +241,50 @@ class PokemonRepositoryImplTest {
         assertEquals(emptyList<PokemonSummary>(), repository.observeList(10).first().value())
         val detail = repository.observeDetail(25).first().value()
         assertEquals(PokemonFixtures.pikachu, detail.summary)
-        assertEquals(listOf("pichu"), listOf(detail.evolutionChain.pokemon.name))
+        assertEquals("pichu", detail.evolutionChain.pokemon.name)
+    }
+
+    @Test
+    fun `refreshDetail of eevee stores the eight branches`() = runTest {
+        routes.json("/v1/pokemon/133", "backend_detail_133.json")
+        val repository = repository()
+        assertEquals(success, repository.refreshDetail(133))
+        assertEquals(8, repository.observeDetail(133).first().value().evolutionChain.evolvesTo.size)
     }
 
     @Test
     fun `refreshDetail twice replaces the previous detail`() = runTest {
-        serveDetailChain()
+        routes.json("/v1/pokemon/1", "backend_detail_1.json")
         val repository = repository()
         repository.refreshDetail(1)
-        routes.json("/evolution-chain/1", "evolution_chain_single.json")
-        assertEquals(success, repository.refreshDetail(1))
-        val detail = repository.observeDetail(1).first().value()
-        assertEquals(emptyList<Any>(), detail.evolutionChain.evolvesTo)
-        assertEquals("ditto", detail.evolutionChain.pokemon.name)
-    }
-
-    @Test
-    fun `an error at each step of the three call chain leaves the storage unchanged`() = runTest {
-        val steps = listOf(
-            "/pokemon/1" to 3,
-            "/pokemon-species/1" to 2,
-            "/evolution-chain/1" to 1,
+        routes.respond(
+            "/v1/pokemon/1", 200,
+            PokemonJsonSamples.text("backend_detail_1.json").replace("\"heightDecimeters\":7", "\"heightDecimeters\":99"),
         )
-        for ((failingPath, _) in steps) {
-            serveDetailChain()
-            routes.respond(failingPath, 500)
-            routes.paths.clear()
-            val repository = repository()
-
-            assertEquals("step $failingPath", failure(DataError.Network.Http(500)), repository.refreshDetail(1))
-
-            assertNothingStored(repository)
-            // The chain stops at the failing step.
-            assertEquals(failingPath, routes.paths.last())
-        }
+        assertEquals(success, repository.refreshDetail(1))
+        assertEquals(99, repository.observeDetail(1).first().value().heightDecimeters)
     }
 
     @Test
     fun `an unknown pokemon id is NotFound`() = runTest {
+        routes.respond("/v1/pokemon/99999", 404, """{"error":{"code":"pokemon_not_found"}}""")
         val repository = repository()
         assertEquals(failure(DataError.NotFound), repository.refreshDetail(99999))
         assertNothingStored(repository)
     }
 
     @Test
-    fun `a missing species or chain is NotFound`() = runTest {
-        routes.json("/pokemon/1", "pokemon_1.json")
+    fun `upstream errors 502 and 503 are Http with the error code and store nothing`() = runTest {
         val repository = repository()
-        assertEquals(failure(DataError.NotFound), repository.refreshDetail(1))
-        routes.json("/pokemon-species/1", "species_1.json")
-        assertEquals(failure(DataError.NotFound), repository.refreshDetail(1))
+        routes.respond("/v1/pokemon/1", 502, """{"error":{"code":"upstream_unavailable","message":"x"}}""")
+        assertEquals(failure(DataError.Network.Http(502, "upstream_unavailable")), repository.refreshDetail(1))
+        routes.respond("/v1/pokemon/1", 503, """{"error":{"code":"not_ready"}}""")
+        assertEquals(failure(DataError.Network.Http(503, "not_ready")), repository.refreshDetail(1))
+        routes.respond("/v1/pokemon", 502, """{"error":{"code":"upstream_unavailable"}}""")
+        assertEquals(failure(DataError.Network.Http(502, "upstream_unavailable")), repository.refreshPage(0, 20))
+        routes.respond("/v1/pokemon/search", 503, """{"error":{"code":"not_ready"}}""")
+        assertEquals(failure(DataError.Network.Http(503, "not_ready")), repository.refreshSearch("pikachu"))
         assertNothingStored(repository)
-    }
-
-    @Test
-    fun `a species url without an id is a parse error`() = runTest {
-        routes.json("/pokemon/1", "pokemon_bad_species_url.json")
-        val result = repository().refreshDetail(1)
-        assertTrue(result is DataResult.Failure && result.error is DataError.Network.Parse)
-    }
-
-    @Test
-    fun `an unreadable evolution chain id is a parse error`() = runTest {
-        routes.json("/pokemon/1", "pokemon_1.json")
-        routes.json("/pokemon-species/1", "species_1.json")
-        routes.json("/evolution-chain/1", "evolution_chain_bad_root.json")
-        val result = repository().refreshDetail(1)
-        assertTrue(result is DataResult.Failure && result.error is DataError.Network.Parse)
     }
 
     // ---- offline
@@ -300,7 +296,7 @@ class PokemonRepositoryImplTest {
         val offline = failure(DataError.Network.NoConnection)
 
         assertEquals(offline, repository.refreshPage(0, 20))
-        assertEquals(offline, repository.refreshByNameOrId("pikachu"))
+        assertEquals(offline, repository.refreshSearch("pikachu"))
         assertEquals(offline, repository.refreshDetail(1))
 
         assertEquals(0, server.requestCount)
@@ -309,12 +305,12 @@ class PokemonRepositoryImplTest {
 
     @Test
     fun `coming back online refreshes normally`() = runTest {
-        routes.json("/pokemon", "pokemon_list.json")
+        routes.json("/v1/pokemon", "backend_list.json")
         monitor.online = false
         val repository = repository()
-        repository.refreshPage(0, 3)
+        repository.refreshPage(0, 20)
         monitor.online = true
-        assertEquals(success, repository.refreshPage(0, 3))
+        assertEquals(success, repository.refreshPage(0, 20))
         assertEquals(1, server.requestCount)
     }
 
@@ -323,21 +319,19 @@ class PokemonRepositoryImplTest {
     @Test
     fun `HTTP error body with a backend code gives Http with errorCode`() = runTest {
         val repository = repository()
-        routes.respond("/pokemon", 429, """{"error":{"code":"rate_limited","message":"Slow down","requestId":"r1"}}""")
-        assertEquals(failure(DataError.Network.Http(429, "rate_limited")), repository.refreshPage(0, 3))
-        routes.respond("/pokemon", 502, """{"error":{"code":"upstream_unavailable"}}""")
-        assertEquals(failure(DataError.Network.Http(502, "upstream_unavailable")), repository.refreshPage(0, 3))
-        routes.respond("/pokemon", 500, "<html>oops</html>")
-        assertEquals(failure(DataError.Network.Http(500)), repository.refreshPage(0, 3))
+        routes.respond("/v1/pokemon", 429, """{"error":{"code":"rate_limited","message":"Slow down","requestId":"r1"}}""")
+        assertEquals(failure(DataError.Network.Http(429, "rate_limited")), repository.refreshPage(0, 20))
+        routes.respond("/v1/pokemon", 500, "<html>oops</html>")
+        assertEquals(failure(DataError.Network.Http(500)), repository.refreshPage(0, 20))
     }
 
     @Test
     fun `HTTP 404 is NotFound and 500 is Http`() = runTest {
-        routes.respond("/pokemon", 500)
+        routes.respond("/v1/pokemon", 500)
         val repository = repository()
-        assertEquals(failure(DataError.Network.Http(500)), repository.refreshPage(0, 3))
-        routes.respond("/pokemon", 404)
-        assertEquals(failure(DataError.NotFound), repository.refreshPage(0, 3))
+        assertEquals(failure(DataError.Network.Http(500)), repository.refreshPage(0, 20))
+        routes.respond("/v1/pokemon", 404)
+        assertEquals(failure(DataError.NotFound), repository.refreshPage(0, 20))
         assertNothingStored(repository)
     }
 
@@ -345,8 +339,8 @@ class PokemonRepositoryImplTest {
     fun `a timeout is Timeout`() = runTest {
         interceptors = setOf(Interceptor { throw SocketTimeoutException("slow") })
         val repository = repository()
-        assertEquals(failure(DataError.Network.Timeout), repository.refreshPage(0, 3))
-        assertEquals(failure(DataError.Network.Timeout), repository.refreshByNameOrId("pikachu"))
+        assertEquals(failure(DataError.Network.Timeout), repository.refreshPage(0, 20))
+        assertEquals(failure(DataError.Network.Timeout), repository.refreshSearch("pikachu"))
         assertEquals(failure(DataError.Network.Timeout), repository.refreshDetail(1))
         assertNothingStored(repository)
     }
@@ -355,41 +349,34 @@ class PokemonRepositoryImplTest {
     fun `a refused connection is NoConnection`() = runTest {
         val repository = repository()
         server.close()
-        assertEquals(failure(DataError.Network.NoConnection), repository.refreshPage(0, 3))
+        assertEquals(failure(DataError.Network.NoConnection), repository.refreshPage(0, 20))
         assertNothingStored(repository)
     }
 
     @Test
     fun `broken json is a parse error and stores nothing`() = runTest {
-        routes.respond("/pokemon", 200, "{ not json")
-        routes.respond("/pokemon/pikachu", 200, """{"id": "abc"}""")
+        routes.respond("/v1/pokemon", 200, "{ not json")
+        routes.respond("/v1/pokemon/search", 200, """{"items": "abc"}""")
+        routes.respond("/v1/pokemon/1", 200, """{"id": "abc"}""")
         val repository = repository()
 
-        val page = repository.refreshPage(0, 3)
-        val byName = repository.refreshByNameOrId("pikachu")
+        val results = listOf(repository.refreshPage(0, 20), repository.refreshSearch("pikachu"), repository.refreshDetail(1))
 
-        assertTrue(page is DataResult.Failure && page.error is DataError.Network.Parse)
-        assertTrue(byName is DataResult.Failure && byName.error is DataError.Network.Parse)
+        results.forEach { assertTrue("$it", it is DataResult.Failure && it.error is DataError.Network.Parse) }
         assertNothingStored(repository)
     }
 
     @Test
-    fun `a blank query is a parse error not a crash`() = runTest {
-        val result = repository().refreshByNameOrId("")
-        assertTrue(result is DataResult.Failure)
-    }
-
-    @Test
     fun `a write failure is Local Write`() = runTest {
-        routes.json("/pokemon", "pokemon_list.json")
-        routes.json("/pokemon/pikachu", "pokemon_25.json")
-        serveDetailChain()
+        routes.json("/v1/pokemon", "backend_list.json")
+        routes.json("/v1/pokemon/search", "backend_search_pikahcu.json")
+        routes.json("/v1/pokemon/1", "backend_detail_1.json")
         val repository = repository()
         database.close()
 
         listOf(
-            repository.refreshPage(0, 3),
-            repository.refreshByNameOrId("pikachu"),
+            repository.refreshPage(0, 20),
+            repository.refreshSearch("pikachu"),
             repository.refreshDetail(1),
         ).forEach { result ->
             assertTrue("Expected Local.Write but was $result", result is DataResult.Failure && result.error is DataError.Local.Write)
@@ -406,12 +393,17 @@ class PokemonRepositoryImplTest {
             repository.observeList(10).first(),
             repository.observeTotalCount().first(),
             repository.observeDetail(1).first(),
-            repository.observeByNameOrId("1").first(),
-            repository.observeByNameOrId("bulbasaur").first(),
+            repository.observeSearchLocal("1", 10).first(),
+            repository.observeSearchLocal("bulbasaur", 10).first(),
             repository.observeSummaries(listOf(1, 2)).first(),
         ).forEach { result ->
             assertTrue("Expected Local.Read but was $result", result is DataResult.Failure && result.error is DataError.Local.Read)
         }
+    }
+
+    @Test
+    fun `a blank local search is empty without reading storage`() = runTest {
+        assertEquals(DataResult.Success(emptyList<PokemonSummary>()), repository().observeSearchLocal("  ", 10).first())
     }
 
     @Test
@@ -427,7 +419,7 @@ class PokemonRepositoryImplTest {
 
     @Test
     fun `detail is saved with the current time`() = runTest {
-        serveDetailChain()
+        routes.json("/v1/pokemon/1", "backend_detail_1.json")
         assertEquals(success, repository().refreshDetail(1))
         val updatedAt = database.openHelper.readableDatabase.query("SELECT updated_at FROM pokemon_detail").use { cursor ->
             cursor.moveToFirst()

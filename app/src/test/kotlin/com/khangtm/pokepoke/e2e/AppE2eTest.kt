@@ -1,8 +1,11 @@
 package com.khangtm.pokepoke.e2e
 
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import com.khangtm.pokepoke.feature.auth.api.LoginNavKey
 import com.khangtm.pokepoke.feature.details.api.DetailsNavKey
 import com.khangtm.pokepoke.feature.favourite.api.FavouriteNavKey
@@ -36,7 +39,23 @@ class AppE2eTest : E2eTest() {
         text("Ivysaur")
         text("Venusaur")
         assertEquals(listOf(HomeNavKey), backStack())
-        assertTrue(requests.any { it.startsWith("/pokemon?") })
+        assertTrue(requests.any { it.startsWith("/v1/pokemon?") })
+    }
+
+    @Test
+    fun `searching with a typo shows the backend results as a grid`() {
+        markOnboardingSeen()
+        launch()
+        waitForText("Bulbasaur")
+
+        compose.onNode(hasSetTextAction()).performTextInput("pikahcu")
+        compose.onNode(hasSetTextAction()).performImeAction()
+
+        waitForText("Pikachu")
+        text("Pikachu Phd")
+        text("Pikachu Gmax")
+        assertTrue(requests.any { it.startsWith("/v1/pokemon/search?q=pikahcu") })
+        assertEquals(listOf(HomeNavKey), backStack())
     }
 
     @Test
@@ -53,7 +72,7 @@ class AppE2eTest : E2eTest() {
 
         waitForDetails()
         assertEquals(listOf(HomeNavKey, DetailsNavKey(1)), backStack())
-        assertTrue("/pokemon/1" in requests)
+        assertTrue("/v1/pokemon/1" in requests)
     }
 
     @Test
@@ -70,8 +89,9 @@ class AppE2eTest : E2eTest() {
 
         waitForDetails()
         assertEquals(pikachuDetails, backStack())
-        assertTrue("/pokemon/25" in requests)
-        assertTrue("/evolution-chain/10" in requests)
+        assertTrue("/v1/pokemon/25" in requests)
+        // The merged detail is a single request: no species / evolution-chain calls.
+        assertTrue(requests.none { it.contains("species") || it.contains("evolution") })
 
         // Back from Details lands on Home.
         checkNotNull(scenario).onActivity { it.onBackPressedDispatcher.onBackPressed() }

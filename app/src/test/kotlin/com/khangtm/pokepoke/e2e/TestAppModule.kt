@@ -10,7 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 
 /**
- * Replaces [AppModule] in the end-to-end tests: `@BaseUrl` points at the [PokeApiServerRule] MockWebServer, so no test
+ * Replaces [AppModule] in the end-to-end tests: `@BaseUrl` points at the [BackendServerRule] MockWebServer, so no test
  * touches the real network. The deeplink scheme / host stay the flavor values from `BuildConfig`
  * (docs/design/deeplinks.md §1).
  */
@@ -20,7 +20,7 @@ internal object TestAppModule {
 
     @Provides
     @BaseUrl
-    fun provideBaseUrl(): String = PokeApiServerRule.baseUrl
+    fun provideBaseUrl(): String = BackendServerRule.baseUrl
 
     @Provides
     fun provideDeepLinkConfig(): DeepLinkConfig =

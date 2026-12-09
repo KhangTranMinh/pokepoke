@@ -120,7 +120,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `search found shows one card that opens the details`() = runComposeUiTest {
+    fun `search found shows the card that opens the details`() = runComposeUiTest {
         val actions = mutableListOf<HomeUiAction>()
         show(HomeSamples.searchFound, actions)
 
@@ -128,6 +128,30 @@ class HomeScreenTest {
         onNodeWithText("Pikachu").performClick()
 
         assertTrue(HomeUiAction.OpenDetails(25) in actions)
+    }
+
+    @Test
+    fun `search with several results shows every card and opens the tapped one`() = runComposeUiTest {
+        val actions = mutableListOf<HomeUiAction>()
+        show(HomeSamples.searchMany, actions)
+
+        onNodeWithText("Pikachu").assertIsDisplayed()
+        onNodeWithText("Pikachu Rock Star").assertIsDisplayed()
+        onNodeWithText("Raichu").performClick()
+
+        assertTrue(HomeUiAction.OpenDetails(26) in actions)
+    }
+
+    @Test
+    fun `an offline search result shows the offline banner`() = runComposeUiTest {
+        show(HomeSamples.searchOffline)
+        onNodeWithText(string(R.string.ui_offline_banner)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `an online search result has no offline banner`() = runComposeUiTest {
+        show(HomeSamples.searchMany)
+        onNodeWithText(string(R.string.ui_offline_banner)).assertDoesNotExist()
     }
 
     @Test
@@ -175,6 +199,6 @@ class HomeScreenTest {
 
     @Test
     fun `previews provide every sample state`() {
-        assertEquals(7, HomeStateProvider().values.toList().size)
+        assertEquals(9, HomeStateProvider().values.toList().size)
     }
 }

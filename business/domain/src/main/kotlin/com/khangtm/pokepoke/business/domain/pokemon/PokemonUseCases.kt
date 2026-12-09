@@ -6,11 +6,15 @@ import kotlinx.coroutines.flow.Flow
 
 const val POKEMON_PAGE_SIZE = 20
 
+/** Maximum number of search results (the backend allows 1..50). */
+const val POKEMON_SEARCH_LIMIT = 20
+
 /** [visibleCount] is how many items from the start of the list can be shown now. */
 data class PageResult(val visibleCount: Int, val isOffline: Boolean, val endReached: Boolean)
 
 sealed interface SearchOutcome {
-    data class Found(val pokemon: PokemonSummary, val isOffline: Boolean) : SearchOutcome
+    /** [items] is never empty: in server rank order online, in id order offline. */
+    data class Found(val items: List<PokemonSummary>, val isOffline: Boolean) : SearchOutcome
     data object NotFound : SearchOutcome
 }
 

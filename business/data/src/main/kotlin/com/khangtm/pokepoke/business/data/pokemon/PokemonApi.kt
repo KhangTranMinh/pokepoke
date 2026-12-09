@@ -4,20 +4,14 @@ import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-/** PokeAPI endpoints used by [PokemonRepositoryImpl]. */
+/** Pokepoke backend endpoints (backend `docs/api.md` §3) used by [PokemonRepositoryImpl]. */
 internal interface PokemonApi {
-    @GET("pokemon")
+    @GET("v1/pokemon")
     suspend fun list(@Query("offset") offset: Int, @Query("limit") limit: Int): PokemonListDto
 
-    @GET("pokemon/{idOrName}")
-    suspend fun pokemonBasic(@Path("idOrName") idOrName: String): PokemonBasicDto
+    @GET("v1/pokemon/{id}")
+    suspend fun detail(@Path("id") id: Int): PokemonDetailDto
 
-    @GET("pokemon/{id}")
-    suspend fun pokemonDetail(@Path("id") id: Int): PokemonDto
-
-    @GET("pokemon-species/{id}")
-    suspend fun species(@Path("id") id: Int): SpeciesDto
-
-    @GET("evolution-chain/{id}")
-    suspend fun evolutionChain(@Path("id") id: Int): EvolutionChainDto
+    @GET("v1/pokemon/search")
+    suspend fun search(@Query("q") query: String, @Query("limit") limit: Int): PokemonSearchDto
 }

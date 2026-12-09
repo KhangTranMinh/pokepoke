@@ -138,7 +138,7 @@ internal class HomeViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             val result = when (val outcome = searchPokemon(query)) {
                 is AppResult.Success -> when (val value = outcome.value) {
-                    is SearchOutcome.Found -> SearchResult.Found(value.pokemon, value.isOffline)
+                    is SearchOutcome.Found -> SearchResult.Found(value.items, value.isOffline)
                     SearchOutcome.NotFound -> SearchResult.NotFound
                 }
                 is AppResult.Failure -> SearchResult.Error(outcome.error)

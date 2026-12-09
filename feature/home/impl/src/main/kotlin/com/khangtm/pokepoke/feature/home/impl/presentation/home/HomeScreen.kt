@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -26,10 +25,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonFormat
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonSummary
 import com.khangtm.pokepoke.ui.common.EmptyState
@@ -47,7 +44,6 @@ import com.khangtm.pokepoke.ui.translation.R
 
 /** The list asks for the next page when the last visible item is within this many items of the end. */
 private const val PREFETCH_DISTANCE = 6
-private val FoundCardMaxWidth = 240.dp
 
 @Composable
 internal fun HomeScreen(
@@ -77,7 +73,7 @@ internal fun HomeScreen(
                 placeholder = stringResource(R.string.home_search_hint),
                 modifier = Modifier.fillMaxWidth().padding(PokeSpacing.lg),
             )
-            if (state.isOffline) OfflineBanner()
+            if (state.isOffline || state.search.isOfflineResult) OfflineBanner()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (state.search.isActive) {
                     SearchContent(state.search, onAction)
@@ -93,12 +89,16 @@ internal fun HomeScreen(
 private fun SearchContent(search: SearchUiState, onAction: (HomeUiAction) -> Unit) {
     when (val result = search.result) {
         SearchResult.Idle, SearchResult.Loading -> LoadingState()
-        is SearchResult.Found -> Box(Modifier.fillMaxSize().padding(PokeSpacing.lg), contentAlignment = Alignment.TopCenter) {
-            PokemonCard(
-                pokemon = result.pokemon,
-                onClick = { onAction(HomeUiAction.OpenDetails(result.pokemon.id)) },
-                modifier = Modifier.widthIn(max = FoundCardMaxWidth),
-            )
+        is SearchResult.Found -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(PokeSizes.gridMinCellWidth),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = PokeSpacing.lg, vertical = PokeSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(PokeSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(PokeSpacing.md),
+        ) {
+            items(result.items, key = { it.id }) { pokemon ->
+                PokemonCard(pokemon, onClick = { onAction(HomeUiAction.OpenDetails(pokemon.id)) })
+            }
         }
         SearchResult.NotFound -> EmptyState(
             title = stringResource(R.string.home_search_not_found, search.query.trim()),
@@ -156,7 +156,7 @@ private fun PokemonCard(pokemon: PokemonSummary, onClick: () -> Unit, modifier: 
     MediaCard(
         title = PokemonFormat.displayName(pokemon.name),
         overline = PokemonFormat.displayId(pokemon.id),
-        imageUrl = pokemon.imageUrl,
+        imageUrl = pokemon.thumbnailUrl,
         onClick = onClick,
         modifier = modifier,
     )

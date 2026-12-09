@@ -10,6 +10,7 @@ internal data class PokemonEntity(
     @PrimaryKey val id: Int,
     val name: String,
     @ColumnInfo(name = "image_url") val imageUrl: String,
+    @ColumnInfo(name = "thumbnail_url") val thumbnailUrl: String,
     /** Index in the API list order; null when the pokemon is not part of the list. */
     @ColumnInfo(name = "list_position") val listPosition: Int?,
 )
@@ -39,6 +40,7 @@ internal data class PokemonDetailRow(
     val id: Int,
     val name: String,
     @ColumnInfo(name = "image_url") val imageUrl: String,
+    @ColumnInfo(name = "thumbnail_url") val thumbnailUrl: String,
     val height: Int,
     val weight: Int,
     @ColumnInfo(name = "base_experience") val baseExperience: Int?,

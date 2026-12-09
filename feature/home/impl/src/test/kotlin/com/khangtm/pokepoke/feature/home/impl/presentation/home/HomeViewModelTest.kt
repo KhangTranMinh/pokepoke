@@ -252,9 +252,10 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `search found shows the Pokemon`() = runTest(mainDispatcher.testDispatcher) {
+    fun `search found shows every result in order`() = runTest(mainDispatcher.testDispatcher) {
         val vm = viewModel()
-        searchResult = AppResult.Success(SearchOutcome.Found(PokemonFixtures.pikachu, isOffline = true))
+        val items = listOf(PokemonFixtures.pikachu, PokemonFixtures.raichu, PokemonFixtures.pichu)
+        searchResult = AppResult.Success(SearchOutcome.Found(items, isOffline = true))
 
         vm.onAction(HomeUiAction.QueryChanged("  Pikachu "))
         vm.onAction(HomeUiAction.SubmitSearch)
@@ -263,7 +264,20 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("Pikachu"), searchedQueries)
-        assertEquals(SearchResult.Found(PokemonFixtures.pikachu, isOffline = true), vm.uiState.value.search.result)
+        assertEquals(SearchResult.Found(items, isOffline = true), vm.uiState.value.search.result)
+        assertTrue(vm.uiState.value.search.isOfflineResult)
+    }
+
+    @Test
+    fun `an online search result is not an offline result`() = runTest(mainDispatcher.testDispatcher) {
+        val vm = viewModel()
+        searchResult = AppResult.Success(SearchOutcome.Found(listOf(PokemonFixtures.pikachu), isOffline = false))
+
+        vm.onAction(HomeUiAction.QueryChanged("pikachu"))
+        vm.onAction(HomeUiAction.SubmitSearch)
+        advanceUntilIdle()
+
+        assertEquals(false, vm.uiState.value.search.isOfflineResult)
     }
 
     @Test
