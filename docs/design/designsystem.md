@@ -103,7 +103,7 @@ Package `com.khangtm.pokepoke.ui.common` (trước T15d: `:core:ui` / `core.ui`)
 
 | Composable / type | Chữ ký | Hành vi |
 |---|---|---|
-| `RemoteImage` | `(url: String?, contentDescription: String?, modifier, contentScale = ContentScale.Fit)` | Coil `AsyncImage`; khi loading: nền `surfaceContainerHigh`; lỗi / url null: icon `PokeIcons.Pokeball` màu `outline` ở giữa |
+| `RemoteImage` | `(url: String?, contentDescription: String?, modifier, contentScale = ContentScale.Fit)` | Coil `AsyncImage`; nền `surfaceContainerHigh` chỉ khi đang tải / lỗi / url null, **ảnh tải xong thì không có nền** (ảnh backend là PNG trong suốt; T25f); lỗi / url null: icon `PokeIcons.Pokeball` màu `outline` ở giữa |
 | `LoadingState` | `(modifier)` | `CircularProgressIndicator` ở giữa, chiếm hết vùng |
 | `ErrorState` | `(error: AppError, onRetry: () -> Unit, modifier)` | icon (`CloudOff` cho `NoConnection`, `Pokeball` cho lỗi khác) + tiêu đề + mô tả theo `error` (`titleText()` / `messageText()`, bảng dưới) + `PokeSecondaryButton(R.string.ui_retry)` |
 | `EmptyState` | `(title: String, modifier, message: String? = null, icon: ImageVector? = null, actionText: String? = null, onAction: (() -> Unit)? = null)` | dùng cho rỗng, cần đăng nhập, placeholder pane detail |

@@ -16,6 +16,7 @@ import com.khangtm.pokepoke.core.common.map
 import com.khangtm.pokepoke.core.connectivity.NetworkMonitor
 import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
 import com.khangtm.pokepoke.core.network.toNetworkDataError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.DateTimeException
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
 /**
@@ -48,6 +50,12 @@ internal class FavouriteRepositoryImpl @Inject constructor(
     /** One change at a time: a refresh must not overwrite a change that is still on its way to the server. */
     private val syncLock = Mutex()
 
+    private val refreshLock = Any()
+    private var inFlight: CompletableDeferred<DataResult<Unit>>? = null
+
+    /** Bumped by [clear]: a refresh that started before it must not write the old user's list back. */
+    private val sessionGeneration = AtomicInteger()
+
     /** Creating a Room flow can already throw (closed database), so it is created inside the collected flow. */
     private fun <T> readFlow(source: () -> Flow<T>): Flow<DataResult<T>> =
         flow { emitAll(source()) }.flowOn(ioDispatcher).asDataResult { DataError.Local.Read(it) }
@@ -67,7 +75,24 @@ internal class FavouriteRepositoryImpl @Inject constructor(
     override fun observeIsFavourite(pokemonId: Int): Flow<DataResult<Boolean>> =
         readFlow { dao.observeExists(pokemonId) }
 
+    /**
+     * One request for the list at a time (T25f): a call that arrives while a refresh is running waits for it and returns
+     * the same result instead of sending `GET v1/me/favourites` again; the next call after it finishes starts a new one.
+     */
     override suspend fun refresh(): DataResult<Unit> {
+        val mine = CompletableDeferred<DataResult<Unit>>()
+        val running = synchronized(refreshLock) { inFlight ?: run { inFlight = mine; null } }
+        if (running != null) return running.await()
+        // Not cancellable: callers share this result, so one of them leaving must not fail the others.
+        return withContext(NonCancellable) {
+            val result = doRefresh(sessionGeneration.get())
+            synchronized(refreshLock) { inFlight = null }
+            mine.complete(result)
+            result
+        }
+    }
+
+    private suspend fun doRefresh(generation: Int): DataResult<Unit> {
         if (!networkMonitor.isOnlineNow()) return noConnection()
         return syncLock.withLock {
             dataResultOf({ it.toRequestError() }) {
@@ -76,6 +101,8 @@ internal class FavouriteRepositoryImpl @Inject constructor(
                     items.map { it.pokemon.toSummary().toEntity() } to items.map { it.toEntity() }
                 }
             }.flatMap { (pokemon, favourites) ->
+                // The user logged out while this refresh was waiting: the cache was cleared, the list is not theirs any more.
+                if (generation != sessionGeneration.get()) return@flatMap DataResult.Success(Unit)
                 // Two databases, so two transactions: summaries first, so the list never has a favourite without its Pokémon.
                 write {
                     pokemonDao.saveSummaries(pokemon)
@@ -130,7 +157,10 @@ internal class FavouriteRepositoryImpl @Inject constructor(
     }
 
     /** Waits for a refresh / change that is on its way, so it cannot write the user's data back after the logout cleared it. */
-    override suspend fun clear(): DataResult<Unit> = syncLock.withLock { write { dao.clear() } }
+    override suspend fun clear(): DataResult<Unit> {
+        sessionGeneration.incrementAndGet()
+        return syncLock.withLock { write { dao.clear() } }
+    }
 
     private companion object {
         const val HTTP_UNAUTHORIZED = 401

@@ -1,6 +1,7 @@
 package com.khangtm.pokepoke.feature.auth.impl.domain
 
 import com.khangtm.pokepoke.core.common.AppResult
+import com.khangtm.pokepoke.core.common.ApplicationScope
 import com.khangtm.pokepoke.core.common.DataError
 import com.khangtm.pokepoke.core.common.DataResult
 import com.khangtm.pokepoke.core.common.map
@@ -13,9 +14,11 @@ import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
 import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepository
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Business result of a login attempt (layers.md §3). A technical error is a `Failure`, not an outcome. */
@@ -32,12 +35,14 @@ internal fun interface LoginUseCase {
 }
 
 /**
- * After a successful login runs every [SessionInitializer] (a failure is ignored, it never blocks the login), then
- * returns `LoggedIn`. The session is already saved, so the initializers' requests carry the new Bearer token.
+ * After a successful login starts every [SessionInitializer] on the application scope and returns `LoggedIn` at once,
+ * without waiting for them (T25f): a slow or hanging initializer never keeps the Login screen open, and a failure is
+ * ignored. The session is already saved, so the initializers' requests carry the new Bearer token.
  */
 internal class LoginUseCaseImpl @Inject constructor(
     private val repository: AuthRepository,
     private val initializers: @JvmSuppressWildcards Set<SessionInitializer>,
+    @ApplicationScope private val scope: CoroutineScope,
 ) : LoginUseCase {
 
     override suspend fun invoke(idToken: String): AppResult<LoginOutcome> {
@@ -46,7 +51,7 @@ internal class LoginUseCaseImpl @Inject constructor(
         if (error is DataError.Network.Http && error.code == HTTP_UNAUTHORIZED && error.errorCode == INVALID_GOOGLE_TOKEN) {
             return AppResult.Success(LoginOutcome.InvalidGoogleToken)
         }
-        if (result is DataResult.Success) initializers.forEach { it.onLoggedIn() }
+        if (result is DataResult.Success) initializers.forEach { initializer -> scope.launch { initializer.onLoggedIn() } }
         return result.toAppResult().map { LoginOutcome.LoggedIn(it) }
     }
 

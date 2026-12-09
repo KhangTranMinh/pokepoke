@@ -277,7 +277,7 @@ HomeViewModel:
 ### 5.7. Favourite
 
 - Favourite là business model riêng: `:business:domain` (`FavouritePokemon`, `FavouriteRepository` interface, use case observe / isFavourite / refresh / toggle / remove / clear); `:business:data` có Room DB riêng, **chỉ lưu id** (+ thời điểm thêm để sắp xếp).
-- **Server là nguồn sự thật, Room là cache** (T25d): `refresh()` kéo `GET v1/me/favourites` về cache (kèm summary Pokémon), `toggle` / `remove` ghi cache trước rồi gọi `PUT` / `DELETE`, lỗi thì hoàn tác; offline thì báo lỗi ngay, không có hàng đợi. Sau login `SessionInitializer` (`auth:api`) của favourite tải danh sách về; tab Favourite refresh mỗi lần vào, pull-to-refresh và Retry. Cài lại app / máy mới đăng nhập là có lại favourite.
+- **Server là nguồn sự thật, Room là cache** (T25d): `refresh()` kéo `GET v1/me/favourites` về cache (kèm summary Pokémon), `toggle` / `remove` ghi cache trước rồi gọi `PUT` / `DELETE`, lỗi thì hoàn tác; offline thì báo lỗi ngay, không có hàng đợi. Sau login `SessionInitializer` (`auth:api`) của favourite tải danh sách về ở nền (login không chờ, T25f; refresh song song dùng chung một lần gọi API); tab Favourite refresh mỗi lần vào, pull-to-refresh và Retry. Cài lại app / máy mới đăng nhập là có lại favourite.
 - Dữ liệu hiển thị lấy từ `PokemonRepository` (đã có vì Details lưu trước khi user bấm favourite) → không cần snapshot, SSOT trọn vẹn; `ObserveFavouritePokemonUseCase` ghép hai repository.
 - `:business:domain` không biết đăng nhập: `feature:favourite` ghép `auth:api` (chỉ hiện khi đã login) và đóng góp `SessionCleaner` (xóa cache khi logout, server giữ nguyên) và `SessionInitializer` (tải từ server sau login). Details dùng `ObserveIsFavouriteUseCase`, `ToggleFavouriteUseCase` của `:business:domain`.
 
