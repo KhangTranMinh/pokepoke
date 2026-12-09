@@ -91,6 +91,7 @@
 
 ### 3.5. Navigation
 
+- **Push Pokémon ngẫu nhiên** (giai đoạn 8, T26): cứ mỗi khoảng thời gian (mặc định 6 tiếng, mốc từ 00:00 UTC, cấu hình theo flavor ở server) nhận một notification về một Pokémon ngẫu nhiên, đủ 4 flavor. Bấm vào → mở Details của Pokémon đó (chưa đăng nhập thì đăng nhập trước). Chỉ xin quyền hiển thị notification sau khi xong onboarding, hỏi một lần.
 - Chuẩn bị sẵn điều hướng từ **push notification**, **deep link / app link**:
   - Có thể mở bất kỳ tab nào hoặc màn hình Details.
   - Nếu chưa đăng nhập thì phải đăng nhập xong mới mở màn hình đích.
