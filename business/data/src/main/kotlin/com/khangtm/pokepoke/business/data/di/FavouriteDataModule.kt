@@ -1,11 +1,11 @@
 package com.khangtm.pokepoke.business.data.di
 
 import android.content.Context
-import androidx.room.Room
 import com.khangtm.pokepoke.business.data.favourite.FavouriteApi
 import com.khangtm.pokepoke.business.data.favourite.FavouriteRepositoryImpl
 import com.khangtm.pokepoke.business.data.favourite.db.FavouriteDao
 import com.khangtm.pokepoke.business.data.favourite.db.FavouriteDatabase
+import com.khangtm.pokepoke.business.data.favourite.db.buildFavouriteDatabase
 import com.khangtm.pokepoke.business.domain.favourite.FavouriteRepository
 import com.khangtm.pokepoke.core.network.ApiServiceFactory
 import com.khangtm.pokepoke.core.network.create
@@ -27,9 +27,8 @@ internal abstract class FavouriteDataModule {
     companion object {
         @Provides
         @Singleton
-        // User data: no destructive migration.
         fun provideFavouriteDatabase(@ApplicationContext context: Context): FavouriteDatabase =
-            Room.databaseBuilder(context, FavouriteDatabase::class.java, FavouriteDatabase.NAME).build()
+            buildFavouriteDatabase(context)
 
         @Provides
         @Singleton
