@@ -2,12 +2,14 @@ package com.khangtm.pokepoke.business.data.di
 
 import android.content.Context
 import androidx.room.Room
+import com.khangtm.pokepoke.business.data.network.BackendErrorCodeParser
 import com.khangtm.pokepoke.business.data.pokemon.PokemonApi
 import com.khangtm.pokepoke.business.data.pokemon.PokemonRepositoryImpl
 import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDao
 import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDatabase
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonRepository
 import com.khangtm.pokepoke.core.network.ApiServiceFactory
+import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
 import com.khangtm.pokepoke.core.network.create
 import dagger.Binds
 import dagger.Module
@@ -23,6 +25,10 @@ internal abstract class PokemonDataModule {
 
     @Binds
     abstract fun bindPokemonRepository(impl: PokemonRepositoryImpl): PokemonRepository
+
+    /** The backend's error format; every repository of `:business:data` reads error codes with it. */
+    @Binds
+    abstract fun bindHttpErrorCodeParser(impl: BackendErrorCodeParser): HttpErrorCodeParser
 
     companion object {
         @Provides

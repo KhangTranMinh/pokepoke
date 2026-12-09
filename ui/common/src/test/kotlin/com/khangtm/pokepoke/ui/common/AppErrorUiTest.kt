@@ -24,7 +24,7 @@ class AppErrorUiTest {
     @Test
     fun `titleText wraps the title resource`() {
         assertEquals(UiText.Res(R.string.ui_error_no_connection_title), AppError.NoConnection.titleText())
-        assertEquals(UiText.Res(R.string.ui_error_server_title), AppError.Server(500, "Maintenance").titleText())
+        assertEquals(UiText.Res(R.string.ui_error_server_title), AppError.Server(500).titleText())
     }
 
     @Test
@@ -33,8 +33,35 @@ class AppErrorUiTest {
     }
 
     @Test
-    fun `messageText of Server with serverMessage is that message`() {
-        assertEquals(UiText.Raw("Maintenance"), AppError.Server(500, "Maintenance").messageText())
+    fun `Server with a known errorCode maps to its own title and message`() {
+        val expected = mapOf(
+            "rate_limited" to (R.string.error_rate_limited_title to R.string.error_rate_limited_message),
+            "upstream_unavailable" to (R.string.error_upstream_unavailable_title to R.string.error_upstream_unavailable_message),
+            "not_ready" to (R.string.error_not_ready_title to R.string.error_not_ready_message),
+            "internal_error" to (R.string.error_internal_error_title to R.string.error_internal_error_message),
+            "unauthorized" to (R.string.error_unauthorized_title to R.string.error_unauthorized_message),
+            "favourite_limit_reached" to
+                (R.string.error_favourite_limit_reached_title to R.string.error_favourite_limit_reached_message),
+            "invalid_google_token" to
+                (R.string.error_invalid_google_token_title to R.string.error_invalid_google_token_message),
+            "account_conflict" to (R.string.error_account_conflict_title to R.string.error_account_conflict_message),
+        )
+        expected.forEach { (code, strings) ->
+            val error = AppError.Server(409, code)
+            assertEquals(code, UiText.Res(strings.first), error.titleText())
+            assertEquals(code, UiText.Res(strings.second), error.messageText())
+            assertEquals(code, UiText.Res(strings.second), error.toUiMessage().text)
+        }
+    }
+
+    @Test
+    fun `Server with an unknown or null errorCode falls back to the generic server text`() {
+        assertEquals(UiText.Res(R.string.ui_error_server_title), AppError.Server(500, "brand_new_code").titleText())
+        assertEquals(
+            UiText.Res(R.string.ui_error_server_message, listOf(500)),
+            AppError.Server(500, "brand_new_code").messageText(),
+        )
+        assertEquals(UiText.Res(R.string.ui_error_server_title), AppError.Server(500, null).titleText())
     }
 
     @Test
@@ -47,7 +74,6 @@ class AppErrorUiTest {
     @Test
     fun `toUiMessage wraps messageText`() {
         assertEquals(AppError.NoConnection.messageText(), AppError.NoConnection.toUiMessage().text)
-        assertEquals(UiText.Raw("Maintenance"), AppError.Server(500, "Maintenance").toUiMessage().text)
         assertEquals(
             UiText.Res(R.string.ui_error_server_message, listOf(503)),
             AppError.Server(503).toUiMessage().text,

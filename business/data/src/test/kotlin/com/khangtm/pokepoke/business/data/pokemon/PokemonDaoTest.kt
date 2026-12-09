@@ -12,6 +12,7 @@ import com.khangtm.pokepoke.business.domain.pokemon.PokemonSummary
 import com.khangtm.pokepoke.core.common.DataError
 import com.khangtm.pokepoke.core.common.DataResult
 import com.khangtm.pokepoke.core.connectivity.FakeNetworkMonitor
+import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -70,6 +71,7 @@ class PokemonDaoTest {
             api = FailingPokemonApi,
             dao = dao,
             networkMonitor = FakeNetworkMonitor(online = false),
+            errorCodeParser = HttpErrorCodeParser.None,
             ioDispatcher = UnconfinedTestDispatcher(),
         )
         return RoomStore(dao, repository)

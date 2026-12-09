@@ -1,5 +1,6 @@
 package com.khangtm.pokepoke.business.data.pokemon
 
+import com.khangtm.pokepoke.business.data.network.BackendErrorCodeParser
 import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDatabase
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonFixtures
 import com.khangtm.pokepoke.business.domain.pokemon.PokemonRepository
@@ -78,7 +79,7 @@ class PokemonRepositoryImplTest {
 
     private fun repository(): PokemonRepositoryImpl {
         val factory = createTestApiServiceFactory(server.url("/").toString(), interceptors)
-        return PokemonRepositoryImpl(factory.create<PokemonApi>(), database.pokemonDao(), monitor, UnconfinedTestDispatcher())
+        return PokemonRepositoryImpl(factory.create<PokemonApi>(), database.pokemonDao(), monitor, BackendErrorCodeParser(), UnconfinedTestDispatcher())
     }
 
     private fun <T> DataResult<T>.value(): T = when (this) {
@@ -318,6 +319,17 @@ class PokemonRepositoryImplTest {
     }
 
     // ---- error translation (layers.md §2)
+
+    @Test
+    fun `HTTP error body with a backend code gives Http with errorCode`() = runTest {
+        val repository = repository()
+        routes.respond("/pokemon", 429, """{"error":{"code":"rate_limited","message":"Slow down","requestId":"r1"}}""")
+        assertEquals(failure(DataError.Network.Http(429, "rate_limited")), repository.refreshPage(0, 3))
+        routes.respond("/pokemon", 502, """{"error":{"code":"upstream_unavailable"}}""")
+        assertEquals(failure(DataError.Network.Http(502, "upstream_unavailable")), repository.refreshPage(0, 3))
+        routes.respond("/pokemon", 500, "<html>oops</html>")
+        assertEquals(failure(DataError.Network.Http(500)), repository.refreshPage(0, 3))
+    }
 
     @Test
     fun `HTTP 404 is NotFound and 500 is Http`() = runTest {

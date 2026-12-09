@@ -22,7 +22,7 @@ sealed interface DataError {
     sealed interface Network : DataError {
         data object NoConnection : Network                    // IOException (không phải timeout), NetworkMonitor offline
         data object Timeout : Network                         // SocketTimeoutException
-        data class Http(val code: Int, val serverMessage: String? = null) : Network  // HTTP khác 2xx, khác 404; serverMessage = message lỗi server trả về (đã đúng ngôn ngữ), hiện luôn null (T15e)
+        data class Http(val code: Int, val errorCode: String? = null) : Network  // HTTP khác 2xx, khác 404; errorCode = `error.code` trong body lỗi của server (vd. "rate_limited"), null nếu không đọc được. Không giữ `error.message` của server (api.md §8: client dùng text đã dịch của mình) (T25a)
         data class Parse(val cause: Throwable) : Network      // SerializationException, lỗi map DTO → model
     }
     sealed interface Local : DataError {
@@ -53,7 +53,7 @@ inline fun <T, R> DataResult<T>.flatMap(transform: (T) -> DataResult<R>): DataRe
 sealed interface AppError {
     data object NoConnection : AppError          // không có mạng / timeout
     data object NotFound : AppError              // HTTP 404 hoặc không có dữ liệu
-    data class Server(val code: Int, val serverMessage: String? = null) : AppError  // HTTP khác 2xx/404; serverMessage từ DataError.Network.Http
+    data class Server(val code: Int, val errorCode: String? = null) : AppError  // HTTP khác 2xx/404; errorCode từ DataError.Network.Http; `:ui:common` map errorCode → text đã dịch (T25a)
     data class Unknown(val cause: Throwable? = null) : AppError  // parse lỗi, lỗi storage, lỗi khác
 }
 
@@ -62,7 +62,7 @@ sealed interface AppResult<out T> {
     data class Failure(val error: AppError) : AppResult<Nothing>
 }
 
-/** Network.NoConnection, Network.Timeout → NoConnection; NotFound → NotFound; Network.Http(c, m) → Server(c, m);
+/** Network.NoConnection, Network.Timeout → NoConnection; NotFound → NotFound; Network.Http(c, e) → Server(c, e);
  *  Network.Parse(e), Local.Read(e), Local.Write(e), Unexpected(e) → Unknown(e). */
 fun DataError.toAppError(): AppError
 inline fun <T> DataResult<T>.toAppResult(mapError: (DataError) -> AppError = { it.toAppError() }): AppResult<T>
@@ -137,13 +137,24 @@ interface ApiServiceFactory {
 }
 inline fun <reified T : Any> ApiServiceFactory.create(): T = create(T::class.java)
 
-/** Dùng trong Repository gọi Retrofit: dataResultOf(Throwable::toNetworkDataError) { api.xxx() }.
+/** Dùng trong Repository gọi Retrofit: dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { api.xxx() }.
  *  SocketTimeoutException → Network.Timeout; IOException khác → Network.NoConnection; HttpException 404 → NotFound;
- *  HttpException khác → Network.Http(code) (serverMessage = null: chưa parse body lỗi — khi có server thật, `:app` cấp parser, thiết kế lúc đó); SerializationException, IllegalArgumentException → Network.Parse(e); còn lại → Unexpected(e). */
-fun Throwable.toNetworkDataError(): DataError
+ *  HttpException khác → Network.Http(code, errorCode): errorCode do `parser` đọc từ tối đa 16 KB đầu của body lỗi (không có body / đọc lỗi / parser ném lỗi → null);
+ *  SerializationException, IllegalArgumentException → Network.Parse(e); còn lại → Unexpected(e). */
+fun Throwable.toNetworkDataError(parser: HttpErrorCodeParser = HttpErrorCodeParser.None): DataError
+
+/** Hook trung lập: `:core:network` (dùng chung, sẽ publish) không biết format lỗi của backend nào. Repository inject parser của app và gọi
+ *  dataResultOf({ it.toNetworkDataError(parser) }) { api.xxx() }. Bản của backend Pokepoke: `BackendErrorCodeParser` (`internal`, `:business:data`,
+ *  đọc `{"error":{"code":...}}`, bind `@Binds HttpErrorCodeParser`; không đọc `message`). */
+fun interface HttpErrorCodeParser {
+    fun parse(body: String): String?   // trả null nếu body không có code
+    companion object { val None: HttpErrorCodeParser }   // luôn null
+}
 ```
 
 Cài đặt (`internal`): OkHttpClient (connect 10s, read 15s, các interceptor từ `@AppInterceptors Set<Interceptor>`), `Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }`, Retrofit với `asConverterFactory("application/json".toMediaType())`, `@Multibinds @AppInterceptors abstract fun interceptors(): Set<Interceptor>`. Manifest khai báo `INTERNET`.
+
+Header chung (T25a): `:app` đóng góp `ClientHeadersInterceptor` (`@IntoSet @AppInterceptors`, `NetworkHeadersModule`) thêm `Accept-Language` (`en` / `vi`: ngôn ngữ app đang chọn qua `AppCompatDelegate`, theo hệ thống → ngôn ngữ máy, không phải `vi` thì `en`; đọc mỗi request) và `X-Device-Name` (`Build.MANUFACTURER` + `Build.MODEL`, chỉ ASCII in được, ≤ 64 ký tự, rỗng → `Android`). `Authorization` do `auth:impl` thêm (T25c).
 
 testFixtures: `createTestApiServiceFactory(baseUrl: String, interceptors: Set<Interceptor> = emptySet()): ApiServiceFactory` — `ApiServiceFactory` thật, cùng cấu hình Json / OkHttp / Retrofit với production, dùng trong test Repository của `:business:data` với `MockWebServer`: `testImplementation(testFixtures(projects.core.network))`.
 
@@ -482,7 +493,7 @@ internal interface PokemonApi {
 
 Mapper:
 - `NamedResourceDto` → `PokemonSummary(id = PokemonImageUrls.idFromResourceUrl(url), name, imageUrl = PokemonImageUrls.artworkUrl(id))` (bỏ item không parse được id). `PokemonBasicDto` → summary tương tự.
-- Detail: gọi 3 API + map **trong một** `dataResultOf(Throwable::toNetworkDataError)`. Thứ tự: `pokemonDetail(id)` → species id = `idFromResourceUrl(species.url)` → `species(speciesId)` → chain id = `idFromResourceUrl(evolutionChain.url)` → `evolutionChain(chainId)` → map. Ảnh: `sprites.other.officialArtwork.frontDefault ?: artworkUrl(id)`. Stage tiến hóa: `PokemonSummary(speciesId, species.name, artworkUrl(speciesId))`; condition = `evolutionDetails.firstOrNull()`.
+- Detail: gọi 3 API + map **trong một** `dataResultOf({ it.toNetworkDataError(errorCodeParser) })`. Thứ tự: `pokemonDetail(id)` → species id = `idFromResourceUrl(species.url)` → `species(speciesId)` → chain id = `idFromResourceUrl(evolutionChain.url)` → `evolutionChain(chainId)` → map. Ảnh: `sprites.other.officialArtwork.frontDefault ?: artworkUrl(id)`. Stage tiến hóa: `PokemonSummary(speciesId, species.name, artworkUrl(speciesId))`; condition = `evolutionDetails.firstOrNull()`.
 
 ```kotlin
 // PokemonImageUrls.kt (internal) — nơi duy nhất chứa quy ước URL ảnh
@@ -496,7 +507,7 @@ internal object PokemonImageUrls {
 ```
 
 `internal class PokemonRepositoryImpl(api, dao, networkMonitor, @IoDispatcher)`:
-- `refresh*`: `networkMonitor.isOnlineNow() == false` → `Failure(Network.NoConnection)` ngay, không gọi API (không chờ timeout); còn lại = `dataResultOf(Throwable::toNetworkDataError) { api… → map }.flatMap { dataResultOf({ DataError.Local.Write(it) }) { dao.save…(it) } }`: lỗi network / map → `Network.*` / `NotFound`, storage không đổi; lỗi ghi → `Local.Write`.
+- `refresh*`: `networkMonitor.isOnlineNow() == false` → `Failure(Network.NoConnection)` ngay, không gọi API (không chờ timeout); còn lại = `dataResultOf({ it.toNetworkDataError(errorCodeParser) }) { api… → map }.flatMap { dataResultOf({ DataError.Local.Write(it) }) { dao.save…(it) } }`: lỗi network / map → `Network.*` / `NotFound`, storage không đổi; lỗi ghi → `Local.Write`.
 - `observe*` = Flow của DAO bọc `asDataResult { DataError.Local.Read(it) }` (Flow tạo lười trong `flow { emitAll(...) }`, decisions.md T13); `observeDetail` / `observeByNameOrId` map `null` → `Failure(NotFound)`.
 - DAO (`abstract class`) có `saveList(items, offset, totalCount)`, `saveSummary(summary)`, `saveDetail(detail)` (đều `@Transaction`) — luật merge bên dưới.
 
