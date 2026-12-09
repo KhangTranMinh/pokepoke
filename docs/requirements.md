@@ -2,14 +2,14 @@
 
 ## 1. Tổng quan
 
-Ứng dụng Android hiển thị thông tin Pokémon (thông tin, hình ảnh, kỹ năng, các cấp độ tiến hóa), dữ liệu lấy từ RESTful API: <https://fallendeity.github.io/pokeapi.co/>
+Ứng dụng Android hiển thị thông tin Pokémon (thông tin, hình ảnh, kỹ năng, các cấp độ tiến hóa), dữ liệu lấy từ RESTful API: <https://fallendeity.github.io/pokeapi.co/>. Từ giai đoạn 7 (T25a–T25e) app gọi backend riêng `pokepoke-backend` (hợp đồng: `docs/api.md` của repo đó); backend tự lấy dữ liệu từ PokeAPI.
 
 Ứng dụng gồm các thành phần:
 
 | Thành phần | Mô tả |
 |---|---|
 | Onboarding | Giới thiệu ngắn gọn về ứng dụng |
-| Authentication | Đăng nhập bằng username/password |
+| Authentication | Đăng nhập bằng Google (từ T25c; trước đó: username/password giả) |
 | Home | Gồm 3 tab: **Home**, **Favourite**, **Me** |
 
 ## 2. Yêu cầu chức năng
@@ -20,9 +20,8 @@
 
 ### 2.2. Authentication
 
-- Đăng nhập bằng username/password.
-- Hiện tại để đơn giản: dùng tài khoản mặc định `admin` / `admin`.
-- Khi đăng nhập thành công: tạo ngẫu nhiên một token và lưu vào **secure storage**.
+- Đăng nhập bằng **Google** qua backend (từ T25c): app lấy ID token Google, gửi backend, nhận session token và lưu vào **secure storage**. Không còn tài khoản `admin` / `admin`.
+- (Trước T25c: username/password giả `admin` / `admin`, token ngẫu nhiên.)
 
 ### 2.3. Tab Home
 
@@ -44,10 +43,12 @@
 
 - Danh sách Pokémon đã favourite.
 - Mỗi item có nút **remove**.
+- Từ T25d: favourite lưu trên server theo tài khoản (đăng nhập máy khác vẫn thấy), có cache trong máy để xem khi offline.
 
 ### 2.6. Tab Me
 
-- Hiển thị thông tin đăng nhập.
+- Hiển thị thông tin đăng nhập (tên, email của tài khoản Google).
+- Danh sách thiết bị đang đăng nhập, đăng xuất từ xa thiết bị khác (T25e). Chưa có xóa tài khoản.
 - Hiển thị thông tin phiên bản ứng dụng.
 - Nút **Log out**.
 - Nút **đổi ngôn ngữ** Anh / Việt.
