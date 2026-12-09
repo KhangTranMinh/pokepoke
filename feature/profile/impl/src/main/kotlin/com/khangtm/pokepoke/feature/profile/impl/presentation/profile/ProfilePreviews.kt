@@ -19,7 +19,7 @@ internal object ProfileSamples {
     private val base = ProfileUiState(appVersion = "1.0.0 (1)")
 
     val loading = base
-    val loggedIn = base.copy(auth = AuthState.LoggedIn(Session("admin", LOGGED_IN_AT)))
+    val loggedIn = base.copy(auth = AuthState.LoggedIn(Session("0190d0f2-1", "ash@example.com", "Ash Ketchum", LOGGED_IN_AT)))
     val loggedOut = base.copy(auth = AuthState.LoggedOut)
     val languageDialog = loggedIn.copy(language = AppLanguage.VIETNAMESE, showLanguagePicker = true)
     val logoutDialog = loggedIn.copy(showLogoutConfirm = true)

@@ -9,7 +9,7 @@
 | Thành phần | Mô tả |
 |---|---|
 | Onboarding | Giới thiệu ngắn gọn về ứng dụng |
-| Authentication | Đăng nhập bằng Google (từ T25c; trước đó: username/password giả) |
+| Authentication | Đăng nhập bằng Google |
 | Home | Gồm 3 tab: **Home**, **Favourite**, **Me** |
 
 ## 2. Yêu cầu chức năng
@@ -20,8 +20,9 @@
 
 ### 2.2. Authentication
 
-- Đăng nhập bằng **Google** qua backend (từ T25c): app lấy ID token Google, gửi backend, nhận session token và lưu vào **secure storage**. Không còn tài khoản `admin` / `admin`.
-- (Trước T25c: username/password giả `admin` / `admin`, token ngẫu nhiên.)
+- Chỉ đăng nhập bằng **Google** (Credential Manager): app lấy ID token Google trên máy, gửi cho backend (`POST v1/auth/google`), nhận session token và lưu vào **secure storage** cùng thông tin tài khoản (`displayName`, `email`). Lần đầu đăng nhập, backend tự tạo tài khoản.
+- Mọi request tới backend mang `Authorization: Bearer <session token>` khi đã đăng nhập. Backend trả `401` (phiên hết hạn hoặc đã bị thu hồi) → app xóa phiên trên máy như khi đăng xuất, không gọi API logout.
+- Đăng xuất: gọi `POST v1/auth/logout` (lỗi hoặc offline được bỏ qua) rồi xóa phiên và dữ liệu của user trên máy.
 
 ### 2.3. Tab Home
 

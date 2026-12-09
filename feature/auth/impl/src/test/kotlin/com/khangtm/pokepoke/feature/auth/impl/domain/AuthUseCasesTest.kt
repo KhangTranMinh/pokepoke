@@ -2,93 +2,133 @@ package com.khangtm.pokepoke.feature.auth.impl.domain
 
 import com.khangtm.pokepoke.core.common.AppError
 import com.khangtm.pokepoke.core.common.AppResult
+import com.khangtm.pokepoke.core.network.create
+import com.khangtm.pokepoke.core.network.createTestApiServiceFactory
 import com.khangtm.pokepoke.core.securestorage.api.FakeSecureStorageFactory
 import com.khangtm.pokepoke.feature.auth.api.AuthState
 import com.khangtm.pokepoke.feature.auth.api.Session
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
+import com.khangtm.pokepoke.feature.auth.impl.data.AuthApi
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepositoryImpl
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
+import com.khangtm.pokepoke.feature.auth.impl.data.SessionTokenCache
+import com.khangtm.pokepoke.feature.auth.impl.data.TestErrorCodeParser
+import com.khangtm.pokepoke.feature.auth.impl.data.errorJson
+import com.khangtm.pokepoke.feature.auth.impl.data.json
+import com.khangtm.pokepoke.feature.auth.impl.data.loginResultJson
+import com.khangtm.pokepoke.feature.auth.impl.network.BearerInterceptor
+import app.cash.turbine.test
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class AuthUseCasesTest {
 
+    private lateinit var server: MockWebServer
     private val factory = FakeSecureStorageFactory()
     private val store = factory.create(AuthRepositoryImpl.STORE_NAME)
-    private val repository = AuthRepositoryImpl(factory)
-    private val login = LoginUseCaseImpl(repository, tokenGenerator = { "token-1" }, clock = { 42L })
-    private val observe = ObserveAuthStateUseCaseImpl(repository)
-    private val session = Session("admin", 42L)
+    private val cache = SessionTokenCache(factory)
+    private lateinit var repository: AuthRepositoryImpl
+    private lateinit var login: LoginUseCaseImpl
+    private lateinit var observe: ObserveAuthStateUseCaseImpl
+    private val session = Session("0190d0f2-aaaa", "ash@example.com", "Ash", 42L)
 
-    private fun logout(vararg cleaners: SessionCleaner) = LogoutUseCaseImpl(repository, cleaners.toSet())
+    @Before
+    fun setUp() {
+        server = MockWebServer().apply { start() }
+        // The real Bearer interceptor, so logout shows the token goes out with the request; 401 handling is not under test here.
+        val bearer = BearerInterceptor(cache, { error("not used") }, CoroutineScope(UnconfinedTestDispatcher()))
+        val api = createTestApiServiceFactory(server.url("/").toString(), setOf(bearer)).create<AuthApi>()
+        repository = AuthRepositoryImpl(factory, api, cache, TestErrorCodeParser) { 42L }
+        login = LoginUseCaseImpl(repository)
+        observe = ObserveAuthStateUseCaseImpl(repository)
+    }
+
+    @After
+    fun tearDown() {
+        server.close()
+    }
+
+    private fun clearLocally(vararg cleaners: SessionCleaner) = ClearSessionLocallyUseCaseImpl(repository, cleaners.toSet())
+
+    private fun logout(vararg cleaners: SessionCleaner) = LogoutUseCaseImpl(repository, clearLocally(*cleaners))
 
     // --- Login -----------------------------------------------------------------------------------------------
 
     @Test
-    fun `correct credentials save the session and return LoggedIn`() = runTest {
-        val result = login("admin", "admin")
+    fun `a valid token saves the session and returns LoggedIn`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
 
-        assertEquals(AppResult.Success(LoginOutcome.LoggedIn(session)), result)
-        assertEquals("token-1", store.get(AuthRepositoryImpl.KEY_TOKEN))
-        assertEquals("admin", store.get(AuthRepositoryImpl.KEY_USERNAME))
-        assertEquals("42", store.get(AuthRepositoryImpl.KEY_LOGGED_IN_AT))
+        assertEquals(AppResult.Success(LoginOutcome.LoggedIn(session)), login("g-token"))
+        assertEquals("q8V-token", store.get(AuthRepositoryImpl.KEY_TOKEN))
     }
 
     @Test
-    fun `the username is trimmed`() = runTest {
-        assertEquals(AppResult.Success(LoginOutcome.LoggedIn(session)), login("  admin  ", "admin"))
-    }
+    fun `401 invalid_google_token is the InvalidGoogleToken outcome and writes nothing`() = runTest {
+        server.enqueue(errorJson(401, "invalid_google_token"))
 
-    @Test
-    fun `wrong credentials return InvalidCredentials and write nothing`() = runTest {
-        listOf("admin" to "wrong", "other" to "admin", "ADMIN" to "admin", "" to "", "admin" to "admin ").forEach {
-            assertEquals(AppResult.Success(LoginOutcome.InvalidCredentials), login(it.first, it.second))
-        }
-
+        assertEquals(AppResult.Success(LoginOutcome.InvalidGoogleToken), login("bad"))
         assertEquals(false, store.hasBeenWritten)
-        assertNull(store.get(AuthRepositoryImpl.KEY_TOKEN))
+    }
+
+    @Test
+    fun `another 401 or other HTTP errors are Failure with the error code`() = runTest {
+        server.enqueue(errorJson(401, "unauthorized"))
+        server.enqueue(errorJson(409, "account_conflict"))
+        server.enqueue(errorJson(429, "rate_limited"))
+
+        assertEquals(AppResult.Failure(AppError.Server(401, "unauthorized")), login("t"))
+        assertEquals(AppResult.Failure(AppError.Server(409, "account_conflict")), login("t"))
+        assertEquals(AppResult.Failure(AppError.Server(429, "rate_limited")), login("t"))
+    }
+
+    @Test
+    fun `an unknown status is Failure Unknown`() = runTest {
+        server.enqueue(json(200, """{"status":"mfa_required"}"""))
+
+        assertTrue((login("t") as AppResult.Failure).error is AppError.Unknown)
     }
 
     @Test
     fun `a storage error while saving is a Failure`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
         val cause = IllegalStateException("disk full")
         store.failWith = cause
 
-        assertEquals(AppResult.Failure(AppError.Unknown(cause)), login("admin", "admin"))
+        assertEquals(AppResult.Failure(AppError.Unknown(cause)), login("t"))
     }
 
     // --- ObserveAuthState --------------------------------------------------------------------------------------
 
     @Test
-    fun `observe emits LoggedOut, then LoggedIn after login, then LoggedOut after logout`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val states = mutableListOf<AppResult<AuthState>>()
-            val job = launch { observe().toList(states) }
+    fun `observe emits LoggedOut, then LoggedIn after login, then LoggedOut after logout`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        server.enqueue(MockResponse.Builder().code(204).build())
 
-            login("admin", "admin")
+        // Turbine waits for each item: the answer of the server comes back on an OkHttp thread.
+        observe().test {
+            assertEquals(AppResult.Success(AuthState.LoggedOut), awaitItem())
+            login("g")
+            assertEquals(AppResult.Success(AuthState.LoggedIn(session)), awaitItem())
             logout()()
-            job.cancel()
-
-            assertEquals(
-                listOf(
-                    AppResult.Success(AuthState.LoggedOut),
-                    AppResult.Success(AuthState.LoggedIn(session)),
-                    AppResult.Success(AuthState.LoggedOut),
-                ),
-                states,
-            )
+            assertEquals(AppResult.Success(AuthState.LoggedOut), awaitItem())
+            cancelAndIgnoreRemainingEvents()
         }
+    }
 
     @Test
     fun `observe maps a storage error to Failure`() = runTest {
-        val cause = IllegalStateException("decrypt")
-        store.failWith = cause
+        store.failWith = IllegalStateException("decrypt")
 
         // The exception may be copied (stack trace recovery) on its way through the flow: compare type and message.
         val error = (observe().first() as AppResult.Failure).error
@@ -98,8 +138,11 @@ class AuthUseCasesTest {
     // --- Logout --------------------------------------------------------------------------------------------------
 
     @Test
-    fun `logout clears the session and calls every cleaner`() = runTest {
-        login("admin", "admin")
+    fun `logout calls the API with the token, then clears the session and every cleaner`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        server.enqueue(MockResponse.Builder().code(204).build())
+        login("g")
+        server.takeRequest()
         val calls = mutableListOf<String>()
 
         val result = logout(
@@ -114,17 +157,84 @@ class AuthUseCasesTest {
         )()
 
         assertEquals(AppResult.Success(Unit), result)
+        val request = server.takeRequest()
+        assertEquals("/v1/auth/logout", request.url.encodedPath)
+        assertEquals("Bearer q8V-token", request.headers["Authorization"])
         assertEquals(setOf("a", "b"), calls.toSet())
+        assertEquals(AppResult.Success(AuthState.LoggedOut), observe().first())
+        assertNull(cache.current())
+    }
+
+    @Test
+    fun `logout still clears everything when the API fails`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        server.enqueue(errorJson(500, "internal_error"))
+        login("g")
+        var cleaned = false
+
+        val result = logout({
+            cleaned = true
+            AppResult.Success(Unit)
+        })()
+
+        assertEquals(AppResult.Success(Unit), result)
+        assertTrue(cleaned)
+        assertEquals(AppResult.Success(AuthState.LoggedOut), observe().first())
+    }
+
+    @Test
+    fun `logout still clears everything when the device is offline`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        login("g")
+        server.close()
+
+        assertEquals(AppResult.Success(Unit), logout()())
+        assertEquals(AppResult.Success(AuthState.LoggedOut), observe().first())
+    }
+
+    // --- Clear locally ---------------------------------------------------------------------------------------------
+
+    @Test
+    fun `clearing locally does not call the API`() = runTest {
+        server.enqueue(json(200, loginResultJson()))
+        login("g")
+        server.takeRequest()
+
+        assertEquals(AppResult.Success(Unit), clearLocally()())
+
+        assertEquals(1, server.requestCount)
+        assertEquals(AppResult.Success(AuthState.LoggedOut), observe().first())
+    }
+
+    @Test
+    fun `cancelling the caller does not stop the cleaners`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var finished = false
+        val job = launch {
+            clearLocally({
+                started.complete(Unit)
+                finish.await()
+                finished = true
+                AppResult.Success(Unit)
+            })()
+        }
+        started.await()
+
+        job.cancel()
+        finish.complete(Unit)
+        job.join()
+
+        assertTrue(finished)
         assertEquals(AppResult.Success(AuthState.LoggedOut), observe().first())
     }
 
     @Test
     fun `a failing cleaner does not stop the others and its error is returned`() = runTest {
-        login("admin", "admin")
         val error = AppError.Unknown(IllegalStateException("db"))
         var otherCalled = false
 
-        val result = logout(
+        val result = clearLocally(
             { AppResult.Failure(error) },
             {
                 otherCalled = true
@@ -134,7 +244,6 @@ class AuthUseCasesTest {
 
         assertEquals(AppResult.Failure(error), result)
         assertTrue(otherCalled)
-        assertEquals(AppResult.Success(AuthState.LoggedOut), observe().first())
     }
 
     @Test
@@ -143,7 +252,7 @@ class AuthUseCasesTest {
         store.failWith = cause
         var cleanerCalled = false
 
-        val result = logout(
+        val result = clearLocally(
             {
                 cleanerCalled = true
                 AppResult.Failure(AppError.NotFound)
@@ -155,7 +264,7 @@ class AuthUseCasesTest {
     }
 
     @Test
-    fun `logout with no cleaner succeeds`() = runTest {
-        assertEquals(AppResult.Success(Unit), logout()())
+    fun `clearing with no cleaner succeeds`() = runTest {
+        assertEquals(AppResult.Success(Unit), clearLocally()())
     }
 }

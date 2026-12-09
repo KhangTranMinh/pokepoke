@@ -42,10 +42,9 @@
     <!-- auth_ -->
     <string name="auth_title">Sign in</string>
     <string name="auth_subtitle">Sign in to save your favourite Pokémon.</string>
-    <string name="auth_username">Username</string>
-    <string name="auth_password">Password</string>
-    <string name="auth_invalid_credentials">Incorrect username or password.</string>
-    <string name="auth_sign_in">Sign in</string>
+    <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_no_google_account">No Google account on this device.</string>
+    <string name="auth_google_failed">Couldn\'t sign in with Google. Please try again.</string>
     <string name="auth_close">Close</string>
 
     <!-- home_ -->
@@ -136,7 +135,7 @@
     <string name="error_not_ready_message">The server isn\'t ready yet. Please try again in a moment.</string>
     <string name="error_internal_error_title">Server error</string>
     <string name="error_internal_error_message">Something went wrong on our side. Please try again later.</string>
-    <string name="error_unauthorized_title">Signed out</string>
+    <string name="error_unauthorized_title">Session expired</string>
     <string name="error_unauthorized_message">Your session has expired. Please sign in again.</string>
     <string name="error_favourite_limit_reached_title">Favourite limit reached</string>
     <string name="error_favourite_limit_reached_message">Remove a favourite before adding another.</string>

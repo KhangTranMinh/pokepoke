@@ -1,6 +1,8 @@
 package com.khangtm.pokepoke.feature.auth.impl.domain
 
 import com.khangtm.pokepoke.core.common.AppResult
+import com.khangtm.pokepoke.core.common.DataError
+import com.khangtm.pokepoke.core.common.DataResult
 import com.khangtm.pokepoke.core.common.map
 import com.khangtm.pokepoke.core.common.toAppResult
 import com.khangtm.pokepoke.feature.auth.api.AuthState
@@ -10,39 +12,40 @@ import com.khangtm.pokepoke.feature.auth.api.Session
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepository
 import javax.inject.Inject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** Business result of a login attempt (layers.md §3). A technical error is a `Failure`, not an outcome. */
 internal sealed interface LoginOutcome {
     data class LoggedIn(val session: Session) : LoginOutcome
-    data object InvalidCredentials : LoginOutcome
+
+    /** The backend refused the Google ID token (`401 invalid_google_token`). */
+    data object InvalidGoogleToken : LoginOutcome
 }
 
+/** Signs in with the Google ID token the device gave; the backend creates the account on the first sign-in. */
 internal fun interface LoginUseCase {
-    suspend operator fun invoke(username: String, password: String): AppResult<LoginOutcome>
+    suspend operator fun invoke(idToken: String): AppResult<LoginOutcome>
 }
 
-/** Simulates the server: only `admin` / `admin` is accepted (the username is trimmed). */
 internal class LoginUseCaseImpl @Inject constructor(
     private val repository: AuthRepository,
-    private val tokenGenerator: TokenGenerator,
-    private val clock: Clock,
 ) : LoginUseCase {
 
-    override suspend fun invoke(username: String, password: String): AppResult<LoginOutcome> {
-        if (username.trim() != VALID_USERNAME || password != VALID_PASSWORD) {
-            return AppResult.Success(LoginOutcome.InvalidCredentials)
+    override suspend fun invoke(idToken: String): AppResult<LoginOutcome> {
+        val result = repository.loginWithGoogle(idToken)
+        val error = (result as? DataResult.Failure)?.error
+        if (error is DataError.Network.Http && error.code == HTTP_UNAUTHORIZED && error.errorCode == INVALID_GOOGLE_TOKEN) {
+            return AppResult.Success(LoginOutcome.InvalidGoogleToken)
         }
-        val session = Session(username = VALID_USERNAME, loggedInAtEpochMillis = clock.nowMillis())
-        return repository.saveSession(tokenGenerator.generate(), session)
-            .toAppResult()
-            .map { LoginOutcome.LoggedIn(session) }
+        return result.toAppResult().map { LoginOutcome.LoggedIn(it) }
     }
 
-    internal companion object {
-        const val VALID_USERNAME = "admin"
-        const val VALID_PASSWORD = "admin"
+    private companion object {
+        const val HTTP_UNAUTHORIZED = 401
+        const val INVALID_GOOGLE_TOKEN = "invalid_google_token"
     }
 }
 
@@ -55,17 +58,40 @@ internal class ObserveAuthStateUseCaseImpl @Inject constructor(
         }
 }
 
-/** Clears the session first, then every cleaner; keeps going after an error and returns the first one. */
-internal class LogoutUseCaseImpl @Inject constructor(
+/**
+ * Ends the session on this device only: clears it first, then every cleaner; keeps going after an error and returns
+ * the first one. Used by logout and when the backend answers `401` to a request with the token (T25c).
+ */
+internal fun interface ClearSessionLocallyUseCase {
+    suspend operator fun invoke(): AppResult<Unit>
+}
+
+internal class ClearSessionLocallyUseCaseImpl @Inject constructor(
     private val repository: AuthRepository,
     private val cleaners: @JvmSuppressWildcards Set<SessionCleaner>,
-) : LogoutUseCase {
+) : ClearSessionLocallyUseCase {
 
-    override suspend fun invoke(): AppResult<Unit> {
+    /**
+     * Not cancellable: the screen that started a logout can go away while a cleaner is still working (the Me tab is
+     * left as soon as the session is gone); half a logout would leave the user's data on the device.
+     */
+    override suspend fun invoke(): AppResult<Unit> = withContext(NonCancellable) {
         val results = buildList {
             add(repository.clearSession().toAppResult())
             cleaners.forEach { add(it.clear()) }
         }
-        return results.filterIsInstance<AppResult.Failure>().firstOrNull() ?: AppResult.Success(Unit)
+        results.filterIsInstance<AppResult.Failure>().firstOrNull() ?: AppResult.Success(Unit)
+    }
+}
+
+/** `POST v1/auth/logout` first (an error or being offline is ignored), then [ClearSessionLocallyUseCase]. */
+internal class LogoutUseCaseImpl @Inject constructor(
+    private val repository: AuthRepository,
+    private val clearSessionLocally: ClearSessionLocallyUseCase,
+) : LogoutUseCase {
+
+    override suspend fun invoke(): AppResult<Unit> {
+        repository.logout()
+        return clearSessionLocally()
     }
 }

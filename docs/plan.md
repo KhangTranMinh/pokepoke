@@ -134,7 +134,7 @@ versionCode=200
 
 # Feature
 :feature:onboarding:api / :impl   ← tự lưu flag "đã xem onboarding" (qua core:storage)
-:feature:auth:api / :impl         ← token (qua core:securestorage), AuthState, interceptor RequiresAuth, LoginNavKey
+:feature:auth:api / :impl         ← đăng nhập Google (Credential Manager) + session backend: token (qua core:securestorage) gắn vào request bằng OkHttp interceptor, AuthState, interceptor RequiresAuth, LoginNavKey
 :feature:main:api / :impl         ← khung 3 tab (MainShell): bottom bar / navigation rail; api để trống
 :feature:home:api / :impl         ← tab Home (HomeNavKey): list + search (use case của :business:domain)
 :feature:details:api / :impl      ← màn Details (:business:domain)
@@ -386,7 +386,7 @@ Screen ──UiAction──▶ ViewModel ──▶ UseCase ──▶ Repository 
 - **Data source** được ném exception. **Repository** là chỗ duy nhất bắt exception và dịch thành `DataError` cụ thể (`Network.NoConnection`, `Network.Timeout`, `Network.Http(code)`, `NotFound`, `Local.Read`...), trả `DataResult`.
 - **UseCase** (`:business:domain`, hoặc trong feature cho phần riêng của màn hình) chứa logic nghiệp vụ (network-first, kết hợp nhiều repository), dịch `DataError` → `AppError`, luôn trả `AppResult` / `Flow<AppResult>`.
 - **ViewModel** chỉ inject use case + `Navigator`, chỉ xử lý `AppResult` → `UiState`. Không `try`/`catch`.
-- Kết quả nghiệp vụ (sai mật khẩu, chưa đăng nhập, dữ liệu offline) là giá trị trong `Success`; `Failure` chỉ cho lỗi kỹ thuật.
+- Kết quả nghiệp vụ (Google token bị từ chối, chưa đăng nhập, dữ liệu offline) là giá trị trong `Success`; `Failure` chỉ cho lỗi kỹ thuật.
 - Luật là **quy ước bắt buộc** ghi trong layers.md (§5 là checklist review); chưa dùng thư viện kiểm tra tự động.
 
 ## 8. Module `:debugtool`

@@ -151,12 +151,17 @@ private fun SignedIn(session: Session) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = session.username.take(1).uppercase(),
+                text = session.displayName.take(1).uppercase(),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
-        Text(text = session.username, style = MaterialTheme.typography.titleLarge)
+        Text(text = session.displayName, style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = session.email,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             text = stringResource(R.string.profile_logged_in_at, loggedInAt),
             style = MaterialTheme.typography.bodyMedium,

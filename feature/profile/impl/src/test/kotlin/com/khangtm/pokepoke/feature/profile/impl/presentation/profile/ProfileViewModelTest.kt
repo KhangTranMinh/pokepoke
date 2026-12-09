@@ -37,7 +37,7 @@ class ProfileViewModelTest {
     private val setCalls = mutableListOf<AppLanguage>()
     private var version: AppResult<AppVersion> = AppResult.Success(AppVersion("1.0.0", 1))
     private val navigator = FakeNavigator(initialStack = listOf(ProfileNavKey))
-    private val user = Session("admin", 1_000L)
+    private val user = Session("u1", "ash@example.com", "Ash Ketchum", 1_000L)
 
     private fun viewModel() = ProfileViewModel(
         observeAuthState = session.observeAuthState,

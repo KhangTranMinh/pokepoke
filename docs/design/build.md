@@ -36,6 +36,7 @@ navigation3 = "1.2.2"
 hiltLifecycleViewmodelCompose = "1.4.0"
 datastore = "1.3.0"
 startup = "1.2.0"
+credentials = "1.6.0"     # Credential Manager (đăng nhập Google, T25c; kiểm tra Maven 2026-12-09, bản stable mới nhất)
 
 # Kotlin / network / image / security
 coroutines = "1.11.0"
@@ -44,6 +45,7 @@ serialization = "1.13.0"
 retrofit = "3.0.0"
 okhttp = "5.5.1"
 coil = "3.6.3"
+googleid = "1.2.1"        # Sign in with Google cho Credential Manager (T25c; bản stable mới nhất 2026-12-09)
 tink = "1.24.0"
 
 # Test
@@ -82,6 +84,8 @@ Cột "Alias gợi ý" là alias trong catalog `pokepoke` hoặc `libs` — phâ
 | androidx-hilt-lifecycle-viewmodel-compose | `androidx.hilt:hilt-lifecycle-viewmodel-compose` |
 | androidx-datastore-preferences | `androidx.datastore:datastore-preferences` |
 | androidx-startup | `androidx.startup:startup-runtime` |
+| androidx-credentials / androidx-credentials-play-services-auth | `androidx.credentials:credentials`, `credentials-play-services-auth` (version `credentials`; catalog `libs`, chỉ `:feature:auth:impl`) |
+| googleid | `com.google.android.libraries.identity.googleid:googleid` (catalog `libs`, chỉ `:feature:auth:impl`) |
 | androidx-room-runtime / ktx / compiler / testing | `androidx.room:*` |
 | hilt-android / hilt-compiler / hilt-android-testing | `com.google.dagger:*` |
 | javax-inject | `javax.inject:javax.inject` |
@@ -133,7 +137,7 @@ Bảng version ở §1 / §1.1 / §1.2 vẫn là nguồn chuẩn cho **giá tr�
 |---|---|---|---|
 | `gradle/pokepoke.versions.toml` | `pokepoke` | Mọi thứ `build-logic` đọc hoặc tự thêm: version SDK / JVM (`compileSdk`, `compileSdkMinor`, `minSdk`, `targetSdk`, `jvm`); artifact Gradle plugin (AGP, KGP, compose compiler, KSP, Hilt, Room, Kover, Roborazzi) + `[plugins]` tương ứng + alias convention plugin `pokepoke-*`; thư viện plugin tự thêm (Compose BOM + ui / foundation / material3 / icons / tooling / test, hilt-android / compiler / testing, room-*, kotlinx-serialization-json, kotlinx-coroutines-core / test, lifecycle-runtime / viewmodel-compose, hilt-lifecycle-viewmodel-compose, navigation3-runtime, material3-adaptive*, junit, mockk, turbine, robolectric, androidx-test-junit, roborazzi*); `tomlj`; cùng họ version với các thư viện trên: `hilt-core`, `kotlinx-coroutines-android`, `androidx-navigation3-ui`, `androidx-lifecycle-viewmodel-navigation3` (để một version chỉ khai báo một lần) | `build-logic` (`Catalog.kt`, `build-logic/settings.gradle.kts`); module `:core:*` và module khác dùng trực tiếp khi cần (`pokepoke.junit`, `pokepoke.plugins.pokepoke.android.library`...) |
 | `gradle/core.versions.toml` | `coreLibs` | Thư viện ngoài của module `:core:*` (từ T15d, mục 11): `javax-inject`, `retrofit`, `retrofit-converter-kotlinx-serialization`, `okhttp`, `okhttp-mockwebserver`, `androidx-datastore-preferences`, `tink-android` | `core/**`; module khác khi cần (vd. `coreLibs.retrofit` ở `:business:data`). `build-logic` **không** đọc |
-| `gradle/libs.versions.toml` | `libs` | Thư viện riêng của app mà module tự khai báo: coil, startup, activity-compose, core-ktx, splashscreen, appcompat, material3-navigation-suite, espresso, konsist | Module ngoài `:core:*` (`:ui:*`, `:business:*`, `:feature:*`, `:app`, `:debugtool`); `core/**` không dùng |
+| `gradle/libs.versions.toml` | `libs` | Thư viện riêng của app mà module tự khai báo: coil, startup, activity-compose, core-ktx, splashscreen, appcompat, credentials, credentials-play-services-auth, googleid, material3-navigation-suite, espresso, konsist | Module ngoài `:core:*` (`:ui:*`, `:business:*`, `:feature:*`, `:app`, `:debugtool`); `core/**` không dùng |
 
 - **Mỗi artifact (`group:name`) nằm ở đúng một catalog** (kể cả cùng version): trùng → Gradle âm thầm chọn bản cao hơn, khó phát hiện. Test `CatalogConsistencyTest` trong `build-logic` đọc cả ba file (tomlj), fail nếu trùng `group:name` (library) hoặc trùng plugin id giữa hai file bất kỳ, nếu `version.ref` trỏ ngoài `[versions]` của chính file, hoặc nếu alias / version / plugin id mà convention plugin dùng không có trong `pokepoke.versions.toml`. Version tham chiếu (`version.ref`) chỉ trỏ tới `[versions]` **cùng file**.
 - Root `settings.gradle.kts` khai báo cả `pokepoke` và `coreLibs`: `versionCatalogs { create("pokepoke") { from(files("gradle/pokepoke.versions.toml")) }; create("coreLibs") { from(files("gradle/core.versions.toml")) } }` (`libs` vẫn được Gradle tự tạo từ `gradle/libs.versions.toml`).
@@ -235,7 +239,7 @@ Cấu hình trong `pokepoke.android.application` (module library **không** có 
 |---|---|---|---|---|
 | `applicationIdSuffix` | `.dev` | `.qa` | `.stg` | — |
 | `versionNameSuffix` | `-dev` | `-qa` | `-stg` | — |
-| `BuildConfig` (vd. `BASE_URL`) | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b |
+| `BuildConfig` (vd. `BASE_URL`, `GOOGLE_WEB_CLIENT_ID`) | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b | `configs/env/` §4b |
 | Tên app | `src/dev/res/values/non-translation.xml`: `app_name` = "PokePoke Dev" | `src/qa/...`: "PokePoke QA" | `src/stg/...`: "PokePoke STG" | không override → `app_name` của `:ui:translation` |
 | `:debugtool` | có | có | có | **không** |
 | Khóa ký | debug | debug | debug | debug (`prodDebug`) / release (`prodRelease`) |
@@ -316,23 +320,29 @@ Giá trị khác nhau giữa dev / qa / stg / prod (URL, cờ, secret) là **d�
 
 # Deeplink theo môi trường (deeplinks.md §1). Tạm thời: dev / qa / stg gắn tên môi trường vào scheme và host
 # để cài song song không tranh link với nhau; prod giữ giá trị gốc.
+# GOOGLE_WEB_CLIENT_ID = Web client ID (không bí mật) của project Google Cloud: dev / qa / stg = `pokepoke2026`,
+# prod = `pokepoke2026-prod`. Là `serverClientId` của đăng nhập Google (T25c); backend phải có nó trong GOOGLE_CLIENT_IDS.
 [dev]
 BASE_URL = "https://pokepoke-dev.duckdns.org/"
+GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com"
 DEEPLINK_SCHEME = "pokepoke-dev"
 DEEPLINK_HOST = "dev.pokepoke.com"
 
 [qa]
 BASE_URL = "https://pokepoke-qa.duckdns.org/"
+GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com"
 DEEPLINK_SCHEME = "pokepoke-qa"
 DEEPLINK_HOST = "qa.pokepoke.com"
 
 [stg]
 BASE_URL = "https://pokepoke-qa.duckdns.org/"     # stg dùng chung backend qa
+GOOGLE_WEB_CLIENT_ID = "477109968891-l27b8p3qsflh5tjtehs2jpmvqashm6up.apps.googleusercontent.com"
 DEEPLINK_SCHEME = "pokepoke-stg"
 DEEPLINK_HOST = "stg.pokepoke.com"
 
 [prod]
 BASE_URL = "https://pokepoke-prod.duckdns.org/"
+GOOGLE_WEB_CLIENT_ID = "702504399810-migqersqv7ipiuv8hc9a6mhhp8ff9tkv.apps.googleusercontent.com"
 DEEPLINK_SCHEME = "pokepoke"
 DEEPLINK_HOST = "pokepoke.com"
 ```

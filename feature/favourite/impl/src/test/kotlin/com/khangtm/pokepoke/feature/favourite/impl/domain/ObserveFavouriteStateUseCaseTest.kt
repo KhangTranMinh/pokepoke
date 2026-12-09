@@ -24,7 +24,7 @@ class ObserveFavouriteStateUseCaseTest {
         summaries[1] = PokemonFixtures.bulbasaur
     }
     private val useCase = ObserveFavouriteStateUseCaseImpl(auth.observeAuthState, favourites.observeFavouritePokemon)
-    private val loggedIn = AppResult.Success(AuthState.LoggedIn(Session("admin", 1L)))
+    private val loggedIn = AppResult.Success(AuthState.LoggedIn(Session("u1", "ash@example.com", "Ash", 1L)))
 
     @Test
     fun `signed out emits LoggedOut even when favourites exist`() = runTest {

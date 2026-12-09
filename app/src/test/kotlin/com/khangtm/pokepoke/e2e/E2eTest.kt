@@ -12,11 +12,12 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
@@ -31,6 +32,8 @@ import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import com.khangtm.pokepoke.BuildConfig
 import com.khangtm.pokepoke.MainActivity
+import com.khangtm.pokepoke.core.common.DataResult
+import com.khangtm.pokepoke.business.domain.favourite.FavouriteRepository
 import com.khangtm.pokepoke.core.securestorage.api.SecureStorageFactory
 import com.khangtm.pokepoke.core.storage.api.KeyValueStoreFactory
 import com.khangtm.pokepoke.createImageLoader
@@ -39,6 +42,7 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltTestApplication
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -77,6 +81,7 @@ abstract class E2eTest {
 
     @Inject lateinit var keyValueStores: KeyValueStoreFactory
     @Inject lateinit var secureStores: SecureStorageFactory
+    @Inject lateinit var favourites: FavouriteRepository
 
     protected val context: Context get() = ApplicationProvider.getApplicationContext()
     protected var scenario: ActivityScenario<MainActivity>? = null
@@ -158,11 +163,14 @@ abstract class E2eTest {
         keyValueStores.create("onboarding").putBoolean("completed", true)
     }
 
-    protected fun seedSession(username: String = "admin") = runBlocking {
+    protected fun seedSession(displayName: String = "Ash") = runBlocking {
         secureStores.create("auth").apply {
             put("token", "test-token")
+            put("expires_at", "2027-01-30T08:00:00Z")
+            put("email", "ash@example.com")
+            put("display_name", displayName)
             put("logged_in_at", "1700000000000")
-            put("username", username)
+            put("user_id", "0190d0f2-aaaa")
         }
     }
 
@@ -184,6 +192,28 @@ abstract class E2eTest {
         }
     }
 
+    /**
+     * Scrolls the (only) scrollable list to the row with [text], then returns it. The test screen is tiny (Robolectric's
+     * default 320 x 470 px), and a lazy list composes only the rows in view, so a row near the fold exists only by
+     * chance of the layout: a taller row above it (T25c added the e-mail) made "Sign out" disappear for good.
+     */
+    protected fun scrollToText(text: String): SemanticsNodeInteraction {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+        return text(text)
+    }
+
+    /**
+     * Logout is more than the screen shows: the session goes first (the tabs already show "signed out"), then the cleaners
+     * run, then the Me tab resets its own stack. A test that moves on at the first sign would race with that reset, so wait
+     * until the favourites are gone from the device and the main thread has finished its work.
+     */
+    protected fun waitForLogoutToFinish() {
+        waitFor("the favourites to be removed from the device", TIMEOUT) {
+            runBlocking { (favourites.observeFavourites().first() as? DataResult.Success)?.value.orEmpty().isEmpty() }
+        }
+        compose.waitForIdle()
+    }
+
     protected fun text(text: String): SemanticsNodeInteraction = compose.onNodeWithText(text)
 
     protected fun firstText(text: String): SemanticsNodeInteraction = compose.onAllNodesWithText(text).onFirst()
@@ -192,11 +222,10 @@ abstract class E2eTest {
 
     protected fun tab(labelRes: Int): SemanticsNodeInteraction = text(string(labelRes))
 
+    /** On the Login screen: "Continue with Google" (the fake token source answers at once, MockWebServer signs in). */
     protected fun signIn() {
-        waitForText(string(R.string.auth_username))
-        text(string(R.string.auth_username)).performTextInput("admin")
-        text(string(R.string.auth_password)).performTextInput("admin")
-        compose.onAllNodesWithText(string(R.string.auth_sign_in)).onLast().performClick()
+        waitForText(string(R.string.auth_continue_with_google))
+        text(string(R.string.auth_continue_with_google)).performClick()
     }
 
     protected companion object {

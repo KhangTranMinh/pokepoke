@@ -3,6 +3,7 @@ package com.khangtm.pokepoke.di
 import com.khangtm.pokepoke.BuildConfig
 import com.khangtm.pokepoke.core.deeplink.DeepLinkConfig
 import com.khangtm.pokepoke.core.network.BaseUrl
+import com.khangtm.pokepoke.feature.auth.impl.google.GoogleWebClientId
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,6 +17,11 @@ internal object AppModule {
     @Provides
     @BaseUrl
     fun provideBaseUrl(): String = BuildConfig.BASE_URL
+
+    /** Web client ID of the Google Cloud project of the flavor: `serverClientId` of the Google sign-in (T25c). */
+    @Provides
+    @GoogleWebClientId
+    fun provideGoogleWebClientId(): String = BuildConfig.GOOGLE_WEB_CLIENT_ID
 
     /** Scheme / host per flavor from `configs/env/config.toml` (docs/design/deeplinks.md §1, build.md §4b). */
     @Provides

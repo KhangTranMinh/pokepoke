@@ -41,6 +41,11 @@ class BackendServerRule : ExternalResource() {
     private fun respond(request: RecordedRequest): MockResponse {
         val url = request.url
         val path = url.encodedPath
+        when (path) {
+            "/v1/auth/google" -> return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+                .body(LOGIN_RESULT).build()
+            "/v1/auth/logout" -> return MockResponse.Builder().code(204).build()
+        }
         val body = when {
             path == "/v1/pokemon" ->
                 // Only the first page has items; later pages are empty so "reach end" does not duplicate them.
@@ -51,6 +56,14 @@ class BackendServerRule : ExternalResource() {
     }
 
     companion object {
+        /** `LoginResult` as in the backend `docs/api.md` §2. */
+        private val LOGIN_RESULT = """
+            {"status":"authenticated",
+             "session":{"token":"q8V-e2e-token","expiresAt":"2027-01-30T08:00:00Z"},
+             "user":{"id":"0190d0f2-aaaa","email":"ash@example.com","emailVerified":true,"displayName":"Ash",
+                     "hasPassword":false,"linkedProviders":["google"],"twoFactorEnabled":false,"createdAt":"2026-12-01T08:00:00Z"}}
+        """.trimIndent()
+
         private val EMPTY_PAGE = """{"offset":20,"limit":20,"total":1351,"items":[]}"""
 
         /** Any search query gets the `pikahcu` sample (the real response of the backend). */

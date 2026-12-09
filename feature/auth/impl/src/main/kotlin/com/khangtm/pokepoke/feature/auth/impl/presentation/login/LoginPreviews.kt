@@ -10,21 +10,12 @@ import com.khangtm.pokepoke.ui.designsystem.PokeTheme
 
 /** Sample states shared by the previews and the screenshot tests. */
 internal object LoginSamples {
-    val empty = LoginUiState()
-    val filled = LoginUiState(username = "admin", password = "secret")
-    val passwordVisible = filled.copy(isPasswordVisible = true)
-    val invalidCredentials = filled.copy(showInvalidCredentials = true)
-    val submitting = filled.copy(isSubmitting = true)
+    val idle = LoginUiState()
+    val submitting = LoginUiState(isSubmitting = true)
 }
 
 internal class LoginStateProvider : PreviewParameterProvider<LoginUiState> {
-    override val values = sequenceOf(
-        LoginSamples.empty,
-        LoginSamples.filled,
-        LoginSamples.passwordVisible,
-        LoginSamples.invalidCredentials,
-        LoginSamples.submitting,
-    )
+    override val values = sequenceOf(LoginSamples.idle, LoginSamples.submitting)
 }
 
 @PreviewLightDark

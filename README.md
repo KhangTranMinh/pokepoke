@@ -5,11 +5,11 @@
 ## Tính năng
 
 - **Onboarding**: chỉ hiện lần đầu sau khi cài.
-- **Đăng nhập** username/password (tài khoản mặc định `admin` / `admin`); token ngẫu nhiên lưu ở secure storage. App không bắt đăng nhập ngay khi mở.
+- **Đăng nhập Google** (Credential Manager) qua backend; session token lưu ở secure storage và gắn vào mọi request (`Authorization: Bearer`). App không bắt đăng nhập ngay khi mở.
 - **Home**: danh sách Pokémon phân trang (20 item mỗi lần), tìm kiếm gần đúng (fuzzy).
 - **Details**: thông tin, hình ảnh, kỹ năng, chuỗi tiến hóa; nút add / remove favourite.
 - **Favourite**: danh sách đã thích, có nút remove.
-- **Me**: thông tin đăng nhập, phiên bản app, Log out, đổi ngôn ngữ Anh / Việt.
+- **Me**: tên + email tài khoản, phiên bản app, Log out, đổi ngôn ngữ Anh / Việt.
 - Deeplink / app link, công cụ debug (`:debugtool`, chỉ có ở bản debug).
 
 ## Build
