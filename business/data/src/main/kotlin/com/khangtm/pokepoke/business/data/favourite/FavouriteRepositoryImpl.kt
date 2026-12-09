@@ -51,7 +51,10 @@ internal class FavouriteRepositoryImpl @Inject constructor(
     private val syncLock = Mutex()
 
     private val refreshLock = Any()
-    private var inFlight: CompletableDeferred<DataResult<Unit>>? = null
+    private var inFlight: InFlightRefresh? = null
+
+    /** A running refresh and the session it belongs to: a call of a later session must not share it. */
+    private class InFlightRefresh(val generation: Int, val result: CompletableDeferred<DataResult<Unit>>)
 
     /** Bumped by [clear]: a refresh that started before it must not write the old user's list back. */
     private val sessionGeneration = AtomicInteger()
@@ -80,14 +83,19 @@ internal class FavouriteRepositoryImpl @Inject constructor(
      * the same result instead of sending `GET v1/me/favourites` again; the next call after it finishes starts a new one.
      */
     override suspend fun refresh(): DataResult<Unit> {
-        val mine = CompletableDeferred<DataResult<Unit>>()
-        val running = synchronized(refreshLock) { inFlight ?: run { inFlight = mine; null } }
-        if (running != null) return running.await()
+        val generation = sessionGeneration.get()
+        val mine = InFlightRefresh(generation, CompletableDeferred())
+        // Only a refresh of the same session is shared: one that started before a logout discards its result, so a
+        // login after it must send its own request, or the new session would be left with an empty list.
+        val running = synchronized(refreshLock) {
+            inFlight?.takeIf { it.generation == generation } ?: run { inFlight = mine; null }
+        }
+        if (running != null) return running.result.await()
         // Not cancellable: callers share this result, so one of them leaving must not fail the others.
         return withContext(NonCancellable) {
-            val result = doRefresh(sessionGeneration.get())
-            synchronized(refreshLock) { inFlight = null }
-            mine.complete(result)
+            val result = doRefresh(generation)
+            synchronized(refreshLock) { if (inFlight === mine) inFlight = null }
+            mine.result.complete(result)
             result
         }
     }
