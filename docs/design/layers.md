@@ -45,7 +45,7 @@ feature:*:impl ──▶ :business:domain  ◀── :business:data        (ch�
   - A áp dụng cho mọi request (token, handshake, refresh token) → interceptor / authenticator đóng góp vào `core:network`.
   - A có nghĩa nghiệp vụ, UI hiển thị, hoặc domain khác cũng dùng (vùng, gói subscription, điều khoản) → use case gọi repository A rồi truyền kết quả làm tham số cho repository B (`refreshPage(offset, limit, region)`).
 - **Chỉ core business vào `:business:*`** (Pokémon, Favourite). Không thêm module business khác; dữ liệu riêng của một feature (onboarding, auth, profile) nằm trong `feature:*:impl` với `data/` `domain/` riêng theo cùng luật layer.
-- Trong `:business:data`, repository của phần này không gọi repository của phần khác; ghép nhiều nguồn chỉ diễn ra ở use case (vd. `ObserveFavouritePokemonUseCase` ghép favourite + pokemon).
+- Trong `:business:data`, repository của phần này không gọi repository của phần khác; ghép nhiều nguồn chỉ diễn ra ở use case (vd. `ObserveFavouritePokemonUseCase` ghép favourite + pokemon). Ngoại lệ có chủ đích (T25d): `FavouriteRepositoryImpl.refresh()` ghi summary Pokémon của favourite vào cache Pokémon qua `PokemonDao` (data source, không phải `PokemonRepository`) để danh sách favourite hiện được ngay.
 
 ### 1.2. Hai dạng hàm: observe (Flow) và one-shot (suspend)
 

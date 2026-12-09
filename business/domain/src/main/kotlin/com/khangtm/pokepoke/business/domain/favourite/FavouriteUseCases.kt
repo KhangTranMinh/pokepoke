@@ -11,11 +11,19 @@ fun interface ObserveFavouritePokemonUseCase {
     operator fun invoke(): Flow<AppResult<List<FavouritePokemon>>>
 }
 
+/** Pulls the signed-in user's favourites from the server into the local cache (`FavouriteRepository.refresh`). */
+fun interface RefreshFavouritesUseCase {
+    suspend operator fun invoke(): AppResult<Unit>
+}
+
 fun interface ObserveIsFavouriteUseCase {
     operator fun invoke(pokemonId: Int): Flow<AppResult<Boolean>>
 }
 
-/** `Success(state AFTER the toggle)`: true = just added. */
+/**
+ * `Success(state AFTER the toggle)`: true = just added. Goes to the server (optimistic, undone on error); a
+ * `409 favourite_limit_reached` is `Failure(Server(409, "favourite_limit_reached"))`, offline is `Failure(NoConnection)`.
+ */
 fun interface ToggleFavouriteUseCase {
     suspend operator fun invoke(pokemonId: Int): AppResult<Boolean>
 }

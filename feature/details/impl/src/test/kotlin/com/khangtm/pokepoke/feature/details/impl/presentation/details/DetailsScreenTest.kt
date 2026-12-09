@@ -168,9 +168,9 @@ class DetailsScreenTest {
 
     @Test
     fun `a message is shown as a snackbar over the error screen`() = runComposeUiTest {
-        show(DetailsSamples.error.copy(message = UiMessage(R.string.details_favourite_error)))
+        show(DetailsSamples.error.copy(message = UiMessage(R.string.error_favourite_limit_reached_message)))
 
-        onNodeWithText(string(R.string.details_favourite_error)).assertIsDisplayed()
+        onNodeWithText(string(R.string.error_favourite_limit_reached_message)).assertIsDisplayed()
     }
 
     @Test

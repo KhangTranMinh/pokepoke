@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
 /**
- * The five favourite use cases over one state, for ViewModel / feature tests. A class cannot implement the five
+ * The six favourite use cases over one state, for ViewModel / feature tests. A class cannot implement the six
  * `fun interface`s directly (their `invoke` signatures clash on the JVM), so each one is a property.
  *
  * - [ids]: favourite ids, newest first.
@@ -35,6 +35,15 @@ class FakeFavourites {
                 summaries[id]?.let { FavouritePokemon(it, (list.size - index).toLong()) }
             }
         }
+    }
+
+    /** Counts the calls; with [failWith] set it fails and changes nothing. */
+    var refreshCount = 0
+        private set
+
+    val refresh: RefreshFavouritesUseCase = RefreshFavouritesUseCase {
+        refreshCount++
+        failure() ?: AppResult.Success(Unit)
     }
 
     val observeIsFavourite: ObserveIsFavouriteUseCase = ObserveIsFavouriteUseCase { id ->

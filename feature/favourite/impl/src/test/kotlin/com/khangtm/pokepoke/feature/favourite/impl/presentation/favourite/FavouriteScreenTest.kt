@@ -100,9 +100,9 @@ class FavouriteScreenTest {
     @Test
     fun `a message is shown as a snackbar and reported as shown`() = runComposeUiTest {
         val actions = mutableListOf<FavouriteUiAction>()
-        show(FavouriteUiState(FavouriteContent.Items(FavouriteSamples.items), UiMessage(R.string.favourite_remove_error)), actions)
+        show(FavouriteUiState(FavouriteContent.Items(FavouriteSamples.items), message = UiMessage(R.string.favourite_sync_error)), actions)
 
-        onNodeWithText(string(R.string.favourite_remove_error)).assertIsDisplayed()
+        onNodeWithText(string(R.string.favourite_sync_error)).assertIsDisplayed()
         mainClock.advanceTimeBy(10_000)
         waitForIdle()
 
@@ -112,10 +112,10 @@ class FavouriteScreenTest {
     @Test
     fun `a message is shown as a snackbar when the list is empty`() = runComposeUiTest {
         val actions = mutableListOf<FavouriteUiAction>()
-        show(FavouriteUiState(FavouriteContent.Empty, UiMessage(R.string.favourite_remove_error)), actions)
+        show(FavouriteUiState(FavouriteContent.Empty, message = UiMessage(R.string.favourite_sync_error)), actions)
 
         onNodeWithText(string(R.string.favourite_empty_title)).assertIsDisplayed()
-        onNodeWithText(string(R.string.favourite_remove_error)).assertIsDisplayed()
+        onNodeWithText(string(R.string.favourite_sync_error)).assertIsDisplayed()
         mainClock.advanceTimeBy(10_000)
         waitForIdle()
 
@@ -131,6 +131,28 @@ class FavouriteScreenTest {
 
     @Test
     fun `previews provide every sample state`() {
-        assertEquals(5, FavouriteStateProvider().values.toList().size)
+        assertEquals(7, FavouriteStateProvider().values.toList().size)
+    }
+
+    @Test
+    fun `offline cached list shows the offline banner and the items`() = runComposeUiTest {
+        show(FavouriteSamples.offline)
+
+        onNodeWithText(string(R.string.ui_offline_banner)).assertIsDisplayed()
+        onNodeWithText("Pikachu").assertIsDisplayed()
+    }
+
+    @Test
+    fun `no banner when the list is not offline`() = runComposeUiTest {
+        show(FavouriteSamples.content)
+
+        onNodeWithText(string(R.string.ui_offline_banner)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `refreshing keeps showing the cached list`() = runComposeUiTest {
+        show(FavouriteSamples.refreshing)
+
+        onNodeWithText("Pikachu").assertIsDisplayed()
     }
 }

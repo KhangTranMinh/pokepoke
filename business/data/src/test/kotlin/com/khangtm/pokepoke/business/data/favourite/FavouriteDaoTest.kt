@@ -62,4 +62,25 @@ class FavouriteDaoTest {
         assertEquals(emptyList<FavouriteEntity>(), dao.observeAll().first())
         assertEquals(false, dao.observeExists(5).first())
     }
+
+    @Test
+    fun `find returns the row or null, put brings a removed row back with its time`() = runTest {
+        dao.toggle(5, addedAt = 42)
+        val row = dao.find(5)
+        assertEquals(FavouriteEntity(5, 42), row)
+        assertEquals(null, dao.find(6))
+        dao.remove(5)
+        dao.put(requireNotNull(row))
+        assertEquals(listOf(FavouriteEntity(5, 42)), dao.observeAll().first())
+    }
+
+    @Test
+    fun `replaceAll swaps the whole table`() = runTest {
+        dao.toggle(1, addedAt = 10)
+        dao.toggle(2, addedAt = 20)
+        dao.replaceAll(listOf(FavouriteEntity(2, 99), FavouriteEntity(3, 50)))
+        assertEquals(listOf(FavouriteEntity(2, 99), FavouriteEntity(3, 50)), dao.observeAll().first())
+        dao.replaceAll(emptyList())
+        assertEquals(emptyList<FavouriteEntity>(), dao.observeAll().first())
+    }
 }

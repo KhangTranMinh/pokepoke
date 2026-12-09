@@ -8,6 +8,7 @@ import com.khangtm.pokepoke.core.network.create
 import com.khangtm.pokepoke.feature.auth.api.LogoutUseCase
 import com.khangtm.pokepoke.feature.auth.api.ObserveAuthStateUseCase
 import com.khangtm.pokepoke.feature.auth.api.SessionCleaner
+import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthApi
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepository
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepositoryImpl
@@ -60,6 +61,10 @@ internal abstract class AuthBindingsModule {
     /** Empty set so logout works while no module contributes a cleaner (favourite does from T18). */
     @Multibinds
     abstract fun sessionCleaners(): Set<SessionCleaner>
+
+    /** Empty set so login works while no module contributes an initializer (favourite does from T25d). */
+    @Multibinds
+    abstract fun sessionInitializers(): Set<SessionInitializer>
 
     @Binds
     @IntoSet

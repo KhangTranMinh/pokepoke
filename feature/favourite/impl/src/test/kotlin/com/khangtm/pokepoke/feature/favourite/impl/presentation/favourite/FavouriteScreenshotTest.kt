@@ -33,4 +33,10 @@ class FavouriteScreenshotTest {
 
     @Test
     fun error() = capture("favourite_error", FavouriteSamples.error)
+
+    @Test
+    fun offline() = capture("favourite_offline", FavouriteSamples.offline)
+
+    @Test
+    fun refreshing() = capture("favourite_refreshing", FavouriteSamples.refreshing)
 }

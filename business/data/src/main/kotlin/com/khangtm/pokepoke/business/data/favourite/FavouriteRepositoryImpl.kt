@@ -1,6 +1,9 @@
 package com.khangtm.pokepoke.business.data.favourite
 
 import com.khangtm.pokepoke.business.data.favourite.db.FavouriteDao
+import com.khangtm.pokepoke.business.data.pokemon.db.PokemonDao
+import com.khangtm.pokepoke.business.data.pokemon.toEntity
+import com.khangtm.pokepoke.business.data.pokemon.toSummary
 import com.khangtm.pokepoke.business.domain.favourite.FavouriteEntry
 import com.khangtm.pokepoke.business.domain.favourite.FavouriteRepository
 import com.khangtm.pokepoke.core.common.DataError
@@ -8,20 +11,42 @@ import com.khangtm.pokepoke.core.common.DataResult
 import com.khangtm.pokepoke.core.common.IoDispatcher
 import com.khangtm.pokepoke.core.common.asDataResult
 import com.khangtm.pokepoke.core.common.dataResultOf
+import com.khangtm.pokepoke.core.common.flatMap
+import com.khangtm.pokepoke.core.common.map
+import com.khangtm.pokepoke.core.connectivity.NetworkMonitor
+import com.khangtm.pokepoke.core.network.HttpErrorCodeParser
+import com.khangtm.pokepoke.core.network.toNetworkDataError
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.DateTimeException
 import javax.inject.Inject
 
-/** [FavouriteRepository] backed by Room. The DAO is the data source; this class is the only place that catches exceptions. */
+/**
+ * [FavouriteRepository]: the backend is the source of truth, Room is a cache of it (T25d). The API and the DAOs are the
+ * data sources; this class is the only place that catches exceptions.
+ *
+ * [pokemonDao] is the Pokémon cache (a data source, not another repository): [refresh] stores each favourite's summary
+ * there so the list can show it without a Details visit.
+ */
 internal class FavouriteRepositoryImpl @Inject constructor(
+    private val api: FavouriteApi,
     private val dao: FavouriteDao,
+    private val pokemonDao: PokemonDao,
+    private val networkMonitor: NetworkMonitor,
+    private val errorCodeParser: HttpErrorCodeParser,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : FavouriteRepository {
+
+    /** One change at a time: a refresh must not overwrite a change that is still on its way to the server. */
+    private val syncLock = Mutex()
 
     /** Creating a Room flow can already throw (closed database), so it is created inside the collected flow. */
     private fun <T> readFlow(source: () -> Flow<T>): Flow<DataResult<T>> =
@@ -30,16 +55,84 @@ internal class FavouriteRepositoryImpl @Inject constructor(
     private suspend inline fun <T> write(crossinline block: suspend () -> T): DataResult<T> =
         dataResultOf({ DataError.Local.Write(it) }) { withContext(ioDispatcher) { block() } }
 
+    /** `addedAt` that is not an ISO-8601 instant is a parse error like a malformed body. */
+    private fun Throwable.toRequestError(): DataError =
+        if (this is DateTimeException) DataError.Network.Parse(this) else toNetworkDataError(errorCodeParser)
+
+    private fun noConnection(): DataResult.Failure = DataResult.Failure(DataError.Network.NoConnection)
+
     override fun observeFavourites(): Flow<DataResult<List<FavouriteEntry>>> =
         readFlow { dao.observeAll().map { list -> list.map { it.toModel() } } }
 
     override fun observeIsFavourite(pokemonId: Int): Flow<DataResult<Boolean>> =
         readFlow { dao.observeExists(pokemonId) }
 
-    override suspend fun toggle(pokemonId: Int): DataResult<Boolean> =
-        write { dao.toggle(pokemonId, System.currentTimeMillis()) }
+    override suspend fun refresh(): DataResult<Unit> {
+        if (!networkMonitor.isOnlineNow()) return noConnection()
+        return syncLock.withLock {
+            dataResultOf({ it.toRequestError() }) {
+                withContext(ioDispatcher) {
+                    val items = api.list().items
+                    items.map { it.pokemon.toSummary().toEntity() } to items.map { it.toEntity() }
+                }
+            }.flatMap { (pokemon, favourites) ->
+                // Two databases, so two transactions: summaries first, so the list never has a favourite without its Pokémon.
+                write {
+                    pokemonDao.saveSummaries(pokemon)
+                    dao.replaceAll(favourites)
+                }
+            }
+        }
+    }
 
-    override suspend fun remove(pokemonId: Int): DataResult<Unit> = write { dao.remove(pokemonId) }
+    override suspend fun toggle(pokemonId: Int): DataResult<Boolean> {
+        if (!networkMonitor.isOnlineNow()) return noConnection()
+        // Not cancellable: a change that is already in the cache must reach the server, or be undone.
+        return withContext(NonCancellable) {
+            syncLock.withLock {
+                write { dao.find(pokemonId) to dao.toggle(pokemonId, System.currentTimeMillis()) }
+                    .flatMap { (previous, added) ->
+                        sync(
+                            call = { if (added) api.add(pokemonId) else api.remove(pokemonId) },
+                            undo = { if (previous != null) dao.put(previous) else dao.remove(pokemonId) },
+                        ).map { added }
+                    }
+            }
+        }
+    }
 
-    override suspend fun clear(): DataResult<Unit> = write { dao.clear() }
+    override suspend fun remove(pokemonId: Int): DataResult<Unit> {
+        if (!networkMonitor.isOnlineNow()) return noConnection()
+        return withContext(NonCancellable) {
+            syncLock.withLock {
+                write { dao.find(pokemonId).also { dao.remove(pokemonId) } }
+                    .flatMap { previous ->
+                        sync(
+                            call = { api.remove(pokemonId) },
+                            undo = { if (previous != null) dao.put(previous) },
+                        )
+                    }
+            }
+        }
+    }
+
+    /**
+     * Sends the change the cache already shows. A server error undoes it with [undo] (an undo that fails is left for the
+     * next [refresh]), except `401`: the session is gone and the logout clears the cache, so nothing is put back.
+     */
+    private suspend fun sync(call: suspend () -> Unit, undo: suspend () -> Unit): DataResult<Unit> {
+        val result = dataResultOf({ it.toRequestError() }) { withContext(ioDispatcher) { call() } }
+        val error = (result as? DataResult.Failure)?.error
+        if (error != null && !(error is DataError.Network.Http && error.code == HTTP_UNAUTHORIZED)) {
+            write { undo() }
+        }
+        return result
+    }
+
+    /** Waits for a refresh / change that is on its way, so it cannot write the user's data back after the logout cleared it. */
+    override suspend fun clear(): DataResult<Unit> = syncLock.withLock { write { dao.clear() } }
+
+    private companion object {
+        const val HTTP_UNAUTHORIZED = 401
+    }
 }

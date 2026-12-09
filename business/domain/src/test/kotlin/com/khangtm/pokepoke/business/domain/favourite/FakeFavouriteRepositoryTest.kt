@@ -82,4 +82,25 @@ class FakeFavouriteRepositoryTest {
         repository.failWith = null
         assertEquals(listOf(1), entries().map { it.pokemonId })
     }
+
+    @Test
+    fun `refresh copies the server list and counts the call`() = runTest {
+        repository.toggle(7)
+        assertEquals(DataResult.Success(Unit), repository.refresh())
+        assertEquals(listOf(FavouriteEntry(7, 10)), entries())
+        repository.serverFavourites = listOf(FavouriteEntry(2, 50), FavouriteEntry(1, 40))
+        assertEquals(DataResult.Success(Unit), repository.refresh())
+        assertEquals(listOf(FavouriteEntry(2, 50), FavouriteEntry(1, 40)), entries())
+        assertEquals(2, repository.refreshCount)
+    }
+
+    @Test
+    fun `refresh with failWith fails and leaves the storage alone`() = runTest {
+        repository.toggle(7)
+        repository.serverFavourites = listOf(FavouriteEntry(2, 50))
+        repository.failWith = error
+        assertEquals(DataResult.Failure(error), repository.refresh())
+        repository.failWith = null
+        assertEquals(listOf(7), entries().map { it.pokemonId })
+    }
 }

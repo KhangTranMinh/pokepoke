@@ -20,12 +20,24 @@ class BackendServerRule : ExternalResource() {
     /** Paths (with query) the app asked for, in order. */
     val requests: MutableList<String> = CopyOnWriteArrayList()
 
+    /** Same requests with the method in front (`PUT /v1/me/favourites/25`). */
+    val calls: MutableList<String> = CopyOnWriteArrayList()
+
+    /**
+     * The signed-in user's favourites on the "server", newest first (T25d): `GET v1/me/favourites` reads it, `PUT` /
+     * `DELETE v1/me/favourites/{id}` change it. Only ids with a sample in [FAVOURITE_ITEMS] can be listed.
+     */
+    val favouriteIds: MutableList<Int> = CopyOnWriteArrayList()
+
     override fun before() {
         requests.clear()
+        calls.clear()
+        favouriteIds.clear()
         server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     requests += request.target
+                    calls += "${request.method} ${request.target}"
                     return respond(request)
                 }
             }
@@ -41,6 +53,7 @@ class BackendServerRule : ExternalResource() {
     private fun respond(request: RecordedRequest): MockResponse {
         val url = request.url
         val path = url.encodedPath
+        if (path.startsWith("/v1/me/")) return respondMe(request)
         when (path) {
             "/v1/auth/google" -> return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
                 .body(LOGIN_RESULT).build()
@@ -55,7 +68,33 @@ class BackendServerRule : ExternalResource() {
         return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body(body).build()
     }
 
+    /** `v1/me` endpoints need the Bearer token, like the real backend (api.md §1): without one it is `401 unauthorized`. */
+    private fun respondMe(request: RecordedRequest): MockResponse {
+        if (request.headers["Authorization"]?.startsWith("Bearer ") != true) {
+            return MockResponse.Builder().code(401).body("""{"error":{"code":"unauthorized","message":"x","requestId":"r"}}""").build()
+        }
+        val path = request.url.encodedPath
+        if (path == "/v1/me/favourites") {
+            val items = favouriteIds.joinToString(",") { id ->
+                """{"pokemon":${FAVOURITE_ITEMS.getValue(id)},"addedAt":"2026-12-0${favouriteIds.size - favouriteIds.indexOf(id)}T08:00:00Z"}"""
+            }
+            return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("""{"items":[$items]}""").build()
+        }
+        val id = path.removePrefix("/v1/me/favourites/").toIntOrNull() ?: return MockResponse.Builder().code(404).body("{}").build()
+        when (request.method) {
+            "PUT" -> if (id !in favouriteIds) favouriteIds.add(0, id)
+            "DELETE" -> favouriteIds.remove(id)
+        }
+        return MockResponse.Builder().code(204).build()
+    }
+
     companion object {
+        /** `PokemonItem`s of the backend (api.md §2; the same as in the samples of `:business:data`). */
+        private val FAVOURITE_ITEMS = mapOf(
+            1 to """{"id":1,"name":"bulbasaur","imageUrl":"https://pokepoke-dev.duckdns.org/images/artwork/1.png","thumbnailUrl":"https://pokepoke-dev.duckdns.org/images/thumb/1.png","types":["grass","poison"]}""",
+            25 to """{"id":25,"name":"pikachu","imageUrl":"https://pokepoke-dev.duckdns.org/images/artwork/25.png","thumbnailUrl":"https://pokepoke-dev.duckdns.org/images/thumb/25.png","types":["electric"]}""",
+        )
+
         /** `LoginResult` as in the backend `docs/api.md` §2. */
         private val LOGIN_RESULT = """
             {"status":"authenticated",

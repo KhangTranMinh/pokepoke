@@ -10,9 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.khangtm.pokepoke.ui.translation.R
 
-/** [onBack] != null shows a navigation icon (a back arrow by default; e.g. a close icon for a modal screen). */
+/** The title is one line, cut with an ellipsis when it is too long (e.g. a URL path). [onBack] != null shows a navigation icon (a back arrow by default; e.g. a close icon for a modal screen). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PokeTopAppBar(
@@ -24,7 +25,7 @@ fun PokeTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
-        title = { Text(title) },
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = modifier,
         navigationIcon = {
             if (onBack != null) {

@@ -26,6 +26,12 @@ class FakeFavouriteRepository(
             failure.value = value
         }
 
+    /** What the "server" holds: [refresh] copies it into the storage (newest first). Null → [refresh] leaves the storage alone. */
+    var serverFavourites: List<FavouriteEntry>? = null
+
+    var refreshCount = 0
+        private set
+
     /** Writes the storage directly; [newestFirst] is kept in the given order. */
     fun seed(newestFirst: List<FavouriteEntry>) {
         entries.value = newestFirst
@@ -40,6 +46,13 @@ class FakeFavouriteRepository(
 
     override fun observeIsFavourite(pokemonId: Int): Flow<DataResult<Boolean>> =
         observe { list -> list.any { it.pokemonId == pokemonId } }
+
+    override suspend fun refresh(): DataResult<Unit> {
+        refreshCount++
+        failure.value?.let { return DataResult.Failure(it) }
+        serverFavourites?.let { entries.value = it }
+        return DataResult.Success(Unit)
+    }
 
     override suspend fun toggle(pokemonId: Int): DataResult<Boolean> {
         failure.value?.let { return DataResult.Failure(it) }

@@ -154,10 +154,59 @@ class AppE2eTest : E2eTest() {
         tab(R.string.favourite_tab).performClick()
         waitForText(string(R.string.favourite_login_title))
 
-        // Signing in again finds nothing left.
+        // The server keeps the favourites (the device only cleared its cache): signing in again brings Pikachu back.
+        assertEquals(listOf(25), backend.favouriteIds)
         text(string(R.string.favourite_login_action)).performClick()
         signIn()
-        waitForText(string(R.string.favourite_empty_title))
+        waitForText("Pikachu")
+    }
+
+    @Test
+    fun `signing in brings the favourites of the server to the Favourite tab`() {
+        backend.favouriteIds += 25
+        markOnboardingSeen()
+        launch(deepLink("favourite"))
+        waitForText(string(R.string.favourite_login_title))
+        assertTrue(backend.calls.none { it.contains("/v1/me/") })
+
+        text(string(R.string.favourite_login_action)).performClick()
+        signIn()
+
+        waitForText("Pikachu")
+        assertTrue("GET /v1/me/favourites" in backend.calls)
+        assertEquals(listOf(FavouriteNavKey), backStack())
+    }
+
+    @Test
+    fun `adding a favourite in Details is sent to the server and shows in the Favourite tab`() {
+        markOnboardingSeen()
+        seedSession()
+        launch(deepLink("pokemon/25"))
+        waitForDetails()
+
+        description(string(R.string.details_add_favourite)).performClick()
+        waitForDescription(string(R.string.details_remove_favourite))
+
+        // The heart changes at once (optimistic); the request follows.
+        waitFor("the PUT") { "PUT /v1/me/favourites/25" in backend.calls }
+        assertEquals(listOf(25), backend.favouriteIds)
+        tab(R.string.favourite_tab).performClick()
+        waitForText("Pikachu")
+    }
+
+    @Test
+    fun `removing a favourite in the Favourite tab is sent to the server`() {
+        backend.favouriteIds += 25
+        markOnboardingSeen()
+        seedSession()
+        launch(deepLink("favourite"))
+        waitForText("Pikachu")
+
+        description(string(R.string.favourite_remove)).performClick()
+
+        waitForText(string(R.string.favourite_removed, "Pikachu"))
+        waitFor("the DELETE") { "DELETE /v1/me/favourites/25" in backend.calls }
+        assertEquals(emptyList<Int>(), backend.favouriteIds)
     }
 
     @Test

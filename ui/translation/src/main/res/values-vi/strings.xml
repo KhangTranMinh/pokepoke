@@ -59,8 +59,8 @@
     <string name="favourite_empty_title">Chưa có Pokémon yêu thích</string>
     <string name="favourite_empty_message">Bấm vào trái tim ở trang chi tiết để lưu Pokémon vào đây.</string>
     <string name="favourite_remove">Xóa khỏi yêu thích</string>
+    <string name="favourite_sync_error">Không đồng bộ được danh sách yêu thích.</string>
     <string name="favourite_removed">Đã xóa %1$s</string>
-    <string name="favourite_remove_error">Không xóa được khỏi danh sách yêu thích.</string>
 
     <!-- profile_ -->
     <string name="profile_title">Tôi</string>
@@ -83,7 +83,6 @@
     <string name="details_remove_favourite">Xóa khỏi yêu thích</string>
     <string name="details_added_favourite">Đã thêm vào yêu thích</string>
     <string name="details_removed_favourite">Đã xóa khỏi yêu thích</string>
-    <string name="details_favourite_error">Không cập nhật được danh sách yêu thích.</string>
     <string name="details_section_about">Thông tin</string>
     <string name="details_section_abilities">Kỹ năng</string>
     <string name="details_section_stats">Chỉ số cơ bản</string>
