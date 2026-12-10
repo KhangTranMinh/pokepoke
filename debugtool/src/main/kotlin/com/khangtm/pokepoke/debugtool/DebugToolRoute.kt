@@ -48,7 +48,7 @@ internal fun DebugToolRoute(onFinish: () -> Unit) {
     when (val screen = backStack.last()) {
         DebugScreen.Home -> {
             val home: DebugHomeViewModel = hiltViewModel()
-            DebugHomeScreen(home.version.name, home.version.code, onOpen = push, onBack = onFinish)
+            DebugHomeScreen(home.version.name, home.version.code, onOpen = push, onCrashTest = ::throwTestCrash, onBack = onFinish)
         }
         DebugScreen.NetworkLogList -> {
             val viewModel: NetworkLogViewModel = hiltViewModel()

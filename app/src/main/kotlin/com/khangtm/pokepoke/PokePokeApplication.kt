@@ -6,6 +6,9 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.khangtm.pokepoke.core.common.CrashReporter
+import com.khangtm.pokepoke.crash.setAppKeys
+import com.khangtm.pokepoke.network.currentAppLanguage
 import com.khangtm.pokepoke.feature.push.api.PushTopicSubscriber
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -16,9 +19,12 @@ import okhttp3.OkHttpClient
 class PokePokeApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var pushTopicSubscriber: PushTopicSubscriber
+    @Inject lateinit var crashReporter: CrashReporter
 
     override fun onCreate() {
         super.onCreate() // Hilt injects here
+        // Keys first, so even a crash right at start carries them (docs/design/contracts.md §1.1).
+        crashReporter.setAppKeys(BuildConfig.FLAVOR, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), currentAppLanguage())
         // Every start: FCM keeps the subscription, asking again is cheap and repairs a failed earlier one (docs/design/contracts.md §13).
         pushTopicSubscriber.subscribe()
     }

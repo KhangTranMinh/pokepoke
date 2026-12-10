@@ -47,6 +47,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Crashlytics collection is off until the app turns it on in code (FirebaseCrashReporter): only release builds of flavors with CRASHLYTICS_ENABLED send (T28). -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="false" />
+
         <!-- Keeps the per-app language across restarts on Android 11-12 (AppCompat). -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

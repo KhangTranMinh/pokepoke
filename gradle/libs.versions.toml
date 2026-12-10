@@ -18,9 +18,10 @@ coil = "3.6.3"
 # Google Sign-In (Credential Manager)
 googleid = "1.2.1"
 
-# Firebase (push, T26): BoM quản version firebase-messaging; plugin google-services đọc google-services.json theo flavor
+# Firebase (push T26, Crashlytics T28): BoM quản version firebase-messaging / firebase-crashlytics; plugin google-services đọc google-services.json theo flavor
 firebaseBom = "35.2.0"
 googleServices = "4.6.0"
+firebaseCrashlyticsPlugin = "3.0.8"
 
 # Test
 espresso = "3.7.0"
@@ -45,6 +46,7 @@ coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp"
 # Firebase
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" } # version từ Firebase BoM
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" } # version từ Firebase BoM
 
 # Test
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
@@ -52,3 +54,4 @@ konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist"
 
 [plugins]
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPlugin" }

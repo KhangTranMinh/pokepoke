@@ -87,7 +87,7 @@ internal object DebugSamples {
 
 @PreviewLightDark
 @Composable
-private fun HomePreview() = PokeTheme { DebugHomeScreen("1.0.0", 1, onOpen = {}, onBack = {}) }
+private fun HomePreview() = PokeTheme { DebugHomeScreen("1.0.0", 1, onOpen = {}, onCrashTest = {}, onBack = {}) }
 
 @PreviewLightDark
 @Composable

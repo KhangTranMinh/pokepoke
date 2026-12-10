@@ -1,9 +1,13 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+
 plugins {
     alias(pokepoke.plugins.pokepoke.android.application)
     alias(pokepoke.plugins.pokepoke.android.compose)
     alias(pokepoke.plugins.pokepoke.hilt)
     // Đọc google-services.json theo flavor (app/src/prod/ trước, rồi app/) cho FCM (build.md §12.1).
     alias(libs.plugins.google.services)
+    // Crashlytics (T28): chỉ nối mapping R8 với báo cáo crash; upload mapping tắt mặc định (build.md §12.6).
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 android {
@@ -12,6 +16,16 @@ android {
     defaultConfig {
         applicationId = "com.khangtm.pokepoke"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            // Upload mapping R8 lên Crashlytics cần mạng + credential: mặc định tắt (build local / CI không cần);
+            // chỉ lane distribute_* của fastlane bật bằng -PcrashlyticsMappingUpload=true (build.md §12.6).
+            extensions.configure<CrashlyticsExtension>("firebaseCrashlytics") {
+                mappingFileUploadEnabled = providers.gradleProperty("crashlyticsMappingUpload").map(String::toBoolean).getOrElse(false)
+            }
+        }
     }
 }
 
@@ -62,7 +76,8 @@ dependencies {
     implementation(pokepoke.androidx.compose.material3.adaptive.navigation3)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
-    testImplementation(platform(libs.firebase.bom))
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
     testImplementation(libs.firebase.messaging)
     testImplementation(pokepoke.junit)
     testImplementation(pokepoke.robolectric)
@@ -70,6 +85,7 @@ dependencies {
     testImplementation(projects.core.testing)
     testImplementation(coreLibs.okhttp.mockwebserver)
     testImplementation(testFixtures(projects.core.navigation))
+    testImplementation(testFixtures(projects.core.commonKotlin))
     androidTestImplementation(pokepoke.androidx.test.junit)
     androidTestImplementation(libs.espresso.core)
 }

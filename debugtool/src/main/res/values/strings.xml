@@ -14,6 +14,7 @@
     <string name="debugtool_home_storage">Storage</string>
     <string name="debugtool_home_secure_storage">Secure storage</string>
     <string name="debugtool_home_deeplink">Deeplink tester</string>
+    <string name="debugtool_home_crash_test">Crash test</string>
 
     <string name="debugtool_network_filter">Filter by URL</string>
     <string name="debugtool_network_request">Request</string>
