@@ -140,6 +140,7 @@ versionCode=200
 :feature:details:api / :impl      ← màn Details (:business:domain)
 :feature:favourite:api / :impl    ← tab Favourite (:business:domain + auth:api: chỉ hiện khi đã đăng nhập, xóa khi logout)
 :feature:profile:api / :impl      ← tab Me: thông tin đăng nhập, phiên bản, đổi ngôn ngữ, logout
+:feature:heartbeat:api / :impl    ← heartbeat gửi backend (T29): POST v1/heartbeat khi vào foreground (≥ 15 phút) và ngay khi đăng nhập / đăng xuất / đổi ngôn ngữ / đổi quyền notification; installationId lưu cục bộ; chỉ :app phụ thuộc impl
 :feature:push:api / :impl         ← push FCM Pokémon ngẫu nhiên (T26): đăng ký topic theo flavor, dựng notification từ tin data-only, xin quyền POST_NOTIFICATIONS một lần (ShellEffect của main:api); chỉ module này biết Firebase Messaging
 
 # Kiểm tra kiến trúc
@@ -170,6 +171,7 @@ Phụ thuộc giữa các feature:
 | `feature:details` | `:business:domain` (nút add/remove favourite), `home:api` (deeplink dựng back stack `[HomeNavKey, DetailsNavKey]`) |
 | `feature:favourite` | `:business:domain`, `details:api`, `auth:api` |
 | `feature:profile` | `auth:api` |
+| `feature:heartbeat` | `auth:api` (AuthState), `core:network`, `core:storage:api`, `lifecycle-process` |
 | `feature:push` | `main:api` (ShellEffect), `:business:domain` (định dạng tên), `core:deeplink`, `core:storage:api` |
 
 - Mỗi tab / màn hình là một feature độc lập, không bị nghẽn qua một module chung.

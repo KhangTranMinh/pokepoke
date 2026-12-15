@@ -66,6 +66,8 @@ include(
     ":feature:profile:impl",
     ":feature:push:api",
     ":feature:push:impl",
+    ":feature:heartbeat:api",
+    ":feature:heartbeat:impl",
     ":ui:designsystem",
     ":ui:common",
     ":ui:translation",

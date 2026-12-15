@@ -15,8 +15,6 @@ import com.khangtm.pokepoke.feature.auth.api.SessionInitializer
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthApi
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepository
 import com.khangtm.pokepoke.feature.auth.impl.data.AuthRepositoryImpl
-import com.khangtm.pokepoke.feature.auth.impl.data.Clock
-import com.khangtm.pokepoke.feature.auth.impl.data.SystemClock
 import com.khangtm.pokepoke.feature.auth.impl.domain.ClearSessionLocallyUseCase
 import com.khangtm.pokepoke.feature.auth.impl.domain.ClearSessionLocallyUseCaseImpl
 import com.khangtm.pokepoke.feature.auth.impl.domain.GetSessionsUseCaseImpl
@@ -48,9 +46,6 @@ internal abstract class AuthBindingsModule {
 
     @Binds
     abstract fun bindRepository(impl: AuthRepositoryImpl): AuthRepository
-
-    @Binds
-    abstract fun bindClock(impl: SystemClock): Clock
 
     @Binds
     abstract fun bindLogin(impl: LoginUseCaseImpl): LoginUseCase
