@@ -9,6 +9,7 @@ import coil3.request.crossfade
 import com.khangtm.pokepoke.core.common.CrashReporter
 import com.khangtm.pokepoke.crash.setAppKeys
 import com.khangtm.pokepoke.network.currentAppLanguage
+import com.khangtm.pokepoke.feature.heartbeat.api.HeartbeatStarter
 import com.khangtm.pokepoke.feature.push.api.PushTopicSubscriber
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -20,6 +21,7 @@ class PokePokeApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var pushTopicSubscriber: PushTopicSubscriber
     @Inject lateinit var crashReporter: CrashReporter
+    @Inject lateinit var heartbeatStarter: HeartbeatStarter
 
     override fun onCreate() {
         super.onCreate() // Hilt injects here
@@ -27,6 +29,8 @@ class PokePokeApplication : Application(), SingletonImageLoader.Factory {
         crashReporter.setAppKeys(BuildConfig.FLAVOR, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), currentAppLanguage())
         // Every start: FCM keeps the subscription, asking again is cheap and repairs a failed earlier one (docs/design/contracts.md §13).
         pushTopicSubscriber.subscribe()
+        // Reports this device to the backend dashboard when it is due (docs/design/contracts.md §12b).
+        heartbeatStarter.start()
     }
 
     // A separate client from the API one (:core:network): images go through no debug interceptor.

@@ -9,7 +9,7 @@
 ## 1. `:core:common-kotlin` và `:core:common-android`
 
 - `:core:common-kotlin` (Kotlin/JVM thuần, package `com.khangtm.pokepoke.core.common`): mọi type bên dưới trừ phần Hilt. Mọi module khác chỉ phụ thuộc module này.
-- `:core:common-android` (Android library, package `com.khangtm.pokepoke.core.common.android`): `AppInfoImpl` (đọc `PackageManager`) và Hilt module cung cấp dispatchers, `@ApplicationScope`, binding `AppInfo`. Chỉ `:app` phụ thuộc để Hilt gom binding.
+- `:core:common-android` (Android library, package `com.khangtm.pokepoke.core.common.android`): `AppInfoImpl` (đọc `PackageManager`) và Hilt module cung cấp dispatchers, `@ApplicationScope`, `Clock`, binding `AppInfo`. `Clock` (`fun interface Clock { fun nowMillis(): Long }`) ở `:core:common-kotlin` (T29, dùng chung auth + heartbeat). Chỉ `:app` phụ thuộc để Hilt gom binding.
 - `:core:storage:api`, `:core:securestorage:api` cũng là Kotlin/JVM thuần (không có `@Inject` class, không có Hilt module).
 
 Kiểu kết quả của từng layer (luật dùng: [layers.md](layers.md)).
@@ -654,7 +654,7 @@ impl (`internal`, trừ phần Google ghi rõ bên dưới):
 ```kotlin
 internal interface AuthRepository {                  // SecureStorageFactory.create("auth"): token, expires_at, user_id, email, display_name, logged_in_at
     fun observeSession(): Flow<DataResult<Session?>>  // null = chưa login (thiếu bất kỳ khóa nào ngoài token / expires_at → null)
-    suspend fun loginWithGoogle(idToken: String): DataResult<Session>   // POST v1/auth/google → lưu → Session (loggedInAt = Clock)
+    suspend fun loginWithGoogle(idToken: String): DataResult<Session>   // POST v1/auth/google → lưu → Session (loggedInAt = core Clock)
     suspend fun logout(): DataResult<Unit>            // POST v1/auth/logout (204); không đụng session cục bộ
     suspend fun clearSession(): DataResult<Unit>      // xóa storage + cache token trong bộ nhớ
     suspend fun refreshAccount(): DataResult<Unit>    // GET v1/me → ghi email / display_name nếu user_id đang lưu vẫn là user của câu trả lời (đã logout / đổi tài khoản giữa chừng thì không ghi gì)
@@ -677,7 +677,7 @@ internal fun interface ClearSessionLocallyUseCase { suspend operator fun invoke(
 - `LoginUseCaseImpl(repository, initializers: Set<@JvmSuppressWildcards SessionInitializer>)`: `Failure(Network.Http(401, "invalid_google_token"))` → `Success(InvalidGoogleToken)`; Failure khác → `Failure(e.toAppError())`; Success(session) → `launch` từng `SessionInitializer.onLoggedIn()` trên `@ApplicationScope` (session đã lưu nên request của chúng mang Bearer mới; kết quả bỏ qua; **không chờ**, initializer treo không làm treo login) rồi trả ngay `Success(LoggedIn(session))`. Initializer không chạy khi login lỗi.
 - `ObserveAuthStateUseCaseImpl`: `observeSession().toAppResult().map { r -> r.map { it?.let(AuthState::LoggedIn) ?: AuthState.LoggedOut } }`.
 - `ClearSessionLocallyUseCaseImpl(repository, cleaners: Set<@JvmSuppressWildcards SessionCleaner>)`: `clearSession()` trước, rồi từng cleaner; trả lỗi đầu tiên. `LogoutUseCaseImpl(repository, clearSessionLocally)`: `repository.logout()` (kết quả bỏ qua) rồi `clearSessionLocally()`.
-- **Bearer + 401** (`BearerInterceptor`, OkHttp, đóng góp `@IntoSet @AppInterceptors`): đọc token từ `SessionTokenCache` (singleton, bộ nhớ; nạp từ secure storage lần đầu cần, `loginWithGoogle` / `clearSession` cập nhật) và thêm `Authorization: Bearer <token>`. Request đánh dấu header nội bộ `X-Skip-Auth` (chỉ `POST v1/auth/google`) không mang token; header này bị bỏ trước khi gửi. Response `401` của request **có** token → `cache.clearIfCurrent(token)` (nhiều 401 cùng lúc chỉ xử lý một lần) rồi `@ApplicationScope.launch { ClearSessionLocallyUseCase() }` (không gọi API logout; `Lazy` để tránh vòng phụ thuộc OkHttpClient → interceptor → repository → API → OkHttpClient). Response `401` của request không có token: không làm gì. Màn đang mở giữ nguyên; thao tác cần login sau đó đi qua `AuthInterceptor` và hỏi login lại.
+- **Bearer + 401** (`BearerInterceptor`, OkHttp, đóng góp `@IntoSet @AppInterceptors`): đọc token từ `SessionTokenCache` (singleton, bộ nhớ; nạp từ secure storage lần đầu cần, `loginWithGoogle` / `clearSession` cập nhật) và thêm `Authorization: Bearer <token>`. Request đánh dấu header nội bộ `X-Skip-Auth` (chỉ `POST v1/auth/google`) không mang token; header này bị bỏ trước khi gửi. Response `401` của request **có** token → `cache.clearIfCurrent(token)` (nhiều 401 cùng lúc chỉ xử lý một lần) rồi `@ApplicationScope.launch { ClearSessionLocallyUseCase() }` (không gọi API logout; `Lazy` để tránh vòng phụ thuộc OkHttpClient → interceptor → repository → API → OkHttpClient). Response `401` của request không có token: không làm gì. Response `401` của `POST v1/heartbeat` (path kết thúc bằng `v1/heartbeat`) cũng không làm gì dù request có token: endpoint đó không bao giờ được làm app đăng xuất (xem §12b); backend vốn không trả 401 ở đó, đây là lớp bảo vệ thứ hai. Màn đang mở giữ nguyên; thao tác cần login sau đó đi qua `AuthInterceptor` và hỏi login lại.
 - Interceptor điều hướng priority 100: chỉ xét khi request có key `RequiresAuth`; `observeAuthState().first()`: `Success(LoggedIn)` → `Proceed`; `Success(LoggedOut)` hoặc `Failure` → redirect:
   - `Push(k)`/`ReplaceTop(k)` → `Redirect(Push(LoginNavKey(pending = request)))`.
   - `ResetTo(keys)` có key `RequiresAuth` đầu tiên tại vị trí `i` → `Redirect(ResetTo(keys.take(i) + LoginNavKey(pending = request)))`.
@@ -763,6 +763,29 @@ fun interface PushTopicSubscriber { fun subscribe() }
 - `RandomPokemonNotifier` (internal): channel `random_pokemon`, notification id cố định `2601`, ảnh qua `NotificationImageLoader` (Coil `SingletonImageLoader`, giới hạn 5 s, lỗi / quá hạn thì không ảnh), `contentIntent` = `DeepLinkIntentFactory.pendingIntent("<scheme>://pokemon/<id>", id)`. Không có quyền `POST_NOTIFICATIONS` (Android 13+) thì không đăng.
 - Quyền: `PushPermissionShellEffect : ShellEffect` → `PushPermissionEffect` (Composable biết quyền hệ thống + launcher) → `PushPermissionViewModel` (chỉ inject `ShouldRequestNotificationPermissionUseCase`, `MarkNotificationPermissionAskedUseCase`) → `PushPermissionRepository` (`KeyValueStoreFactory.create("push")`, key `permission_asked`, đều internal).
 - Hilt: `PushBindingsModule` (internal), `PushEffectModule` (`@IntoSet ShellEffect`), `PushTopicModule` (**public**, `@Provides PushTopicSubscriber` = `FirebasePushTopicSubscriber(config)`; public để test `:app` `@TestInstallIn(replaces = [PushTopicModule::class])` thay riêng cuộc gọi Firebase).
+
+## 12b. `:feature:heartbeat:api` (T29)
+
+Báo "thiết bị đang hoạt động" cho dashboard backend (backend `docs/api.md` §11, `POST v1/heartbeat`, không bắt buộc đăng nhập).
+
+```kotlin
+package com.khangtm.pokepoke.feature.heartbeat.api
+data class HeartbeatDeviceInfo(flavor: String, appVersion: String, buildNumber: Long, osVersion: String,
+                               deviceModel: String, locale: String, pushEnabled: Boolean)
+/** `:app` cung cấp, đọc mỗi lần gửi: BuildConfig.FLAVOR / VERSION_NAME / VERSION_CODE, Build.VERSION.RELEASE,
+ *  deviceNameOf(MANUFACTURER, MODEL) (= X-Device-Name), currentAppLanguage(), NotificationManagerCompat.areNotificationsEnabled(). */
+fun interface HeartbeatDeviceInfoProvider { fun read(): HeartbeatDeviceInfo }
+/** `:app` gọi một lần trong `PokePokeApplication.onCreate()` (main thread). */
+fun interface HeartbeatStarter { fun start() }
+```
+
+`:feature:heartbeat:impl` (không có UI; phụ thuộc `auth:api`, `core:network`, `core:storage:api`, `lifecycle-process`; chỉ `:app` phụ thuộc impl):
+- `HeartbeatApi` (`POST v1/heartbeat`, `204` không body) + `HeartbeatRequestDto` (đúng tên field api.md §11.1; `platform` luôn `android`) — internal.
+- `HeartbeatRepository` (internal, `DataResult`, `dataResultOf`): `getLastSent()`, `send(info)`, `saveLastSent(record)`. Store `KeyValueStoreFactory.create("heartbeat")`: `installation_id` (UUID v4 `UUID.randomUUID()`, sinh lần đầu cần, một `Mutex`; không dùng ANDROID_ID), `last_sent_at` (Long, epoch ms), `last_sent_signature` (String). Lỗi mạng / 4xx / 5xx / lưu trữ đều thành `Failure`, không ném.
+- `SendHeartbeatUseCase` (internal, `AppResult<Unit>`): tính `signature = "<userId|null>|<locale>|<pushEnabled>"` từ `ObserveAuthStateUseCase` + `HeartbeatDeviceInfoProvider`; **không gửi** (trả `Success`) khi bản ghi gần nhất có cùng signature và cách `Clock` hiện tại `[0, 15 phút)`; ngược lại gửi, thành công mới ghi `last_sent_*`. Đổi signature (đăng nhập / đăng xuất / đổi tài khoản / đổi ngôn ngữ / đổi quyền notification) = gửi ngay, nên mọi trigger chỉ cần gọi use case. `Clock` là `fun interface` của `:core:common-kotlin` (dùng chung với auth; `CommonModule` của `:core:common-android` cung cấp bản `System.currentTimeMillis()`, test dùng lambda). Không đọc được bản ghi = coi như chưa gửi.
+- `HeartbeatStarterImpl`: gom trigger thành một luồng rồi `debounce(500 ms)` và gọi use case tuần tự trên `@ApplicationScope` + `@IoDispatcher` (UI không chờ; kết quả bỏ qua; không retry, lần trigger sau tự thử lại). Trigger: `ProcessLifecycleOwner` `ON_START` và `ON_RESUME` (resume bắt cả việc quay lại sau hộp thoại quyền / màn cài đặt notification), `ComponentCallbacks.onConfigurationChanged` của Application (đổi ngôn ngữ app trên Android 13+), và `userId` của `ObserveAuthStateUseCase` đổi (đăng nhập / đăng xuất).
+- Bearer gắn bởi `BearerInterceptor` có sẵn (đăng nhập thì server gắn user). `401` từ `v1/heartbeat` không xóa phiên: `BearerInterceptor` bỏ qua 401 của path này (test ở auth:impl); backend cũng không trả 401 ở đây (api.md §11.1).
+- Hilt: `HeartbeatBindingsModule` (internal; repository, clock, use case) và `HeartbeatProvidesModule` (internal; `HeartbeatApi`, `HeartbeatStarter` với `ProcessLifecycleOwner.get().lifecycle`). `:app` cung cấp `HeartbeatDeviceInfoProvider` ở `HeartbeatInfoModule` (tách khỏi `AppModule` để test e2e vẫn có).
 
 ## 13. Hilt multibinding tổng hợp
 

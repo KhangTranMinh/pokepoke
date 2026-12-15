@@ -61,6 +61,8 @@ dependencies {
     implementation(projects.feature.profile.impl)
     implementation(projects.feature.push.api)
     implementation(projects.feature.push.impl)
+    implementation(projects.feature.heartbeat.api)
+    implementation(projects.feature.heartbeat.impl)
     // The debug tool belongs to the dev / qa / stg environments, never to prod (docs/design/build.md §4a, §5).
     "devImplementation"(projects.debugtool)
     "qaImplementation"(projects.debugtool)

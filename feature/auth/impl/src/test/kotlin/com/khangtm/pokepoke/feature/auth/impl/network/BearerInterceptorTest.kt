@@ -143,4 +143,29 @@ class BearerInterceptorTest {
         assertEquals("tok-1", cache.current())
     }
 
+    /** Same shape as the heartbeat endpoint (backend api.md §11): the real API lives in `:feature:heartbeat:impl`. */
+    private interface HeartbeatLikeApi {
+        @retrofit2.http.POST("v1/heartbeat")
+        suspend fun send()
+    }
+
+    @Test
+    fun `401 from v1 heartbeat keeps the session and still carries the token`() = runTest {
+        cache.set("tok-1")
+        server.enqueue(errorJson(401, "unauthorized"))
+        val heartbeat = createTestApiServiceFactory(
+            server.url("/").toString(),
+            setOf(BearerInterceptor(cache, Lazy { ClearSessionLocallyUseCase { clearCalls++; AppResult.Success(Unit) } }, scope)),
+        ).create<HeartbeatLikeApi>()
+
+        try {
+            heartbeat.send()
+        } catch (e: HttpException) {
+            assertEquals(401, e.code())
+        }
+
+        assertEquals("Bearer tok-1", server.takeRequest().headers["Authorization"])
+        assertEquals(0, clearCalls)
+        assertEquals("tok-1", cache.current())
+    }
 }

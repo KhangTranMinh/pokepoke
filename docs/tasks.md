@@ -322,7 +322,7 @@
 
 > Hợp đồng: `../pokepoke-backend/docs/api.md` §11 (`POST v1/heartbeat`); phía server là B14 (lưu), B15 (dashboard `/admin` hiện thiết bị), D13 (bật trên VPS) của repo backend. App iOS (`pokepoke-ios`) gửi cùng heartbeat, task riêng ở repo đó.
 
-- [ ] **T29 — Heartbeat gửi backend.** Đọc backend api.md §11 (body, khi nào gửi, Bearer sai không 401), §8; contracts.md (network, storage), layers.md; build.md §4b (flavor).
+- [x] **T29 — Heartbeat gửi backend.** Đọc backend api.md §11 (body, khi nào gửi, Bearer sai không 401), §8; contracts.md (network, storage), layers.md; build.md §4b (flavor).
   - Module mới `:feature:heartbeat:api` / `:impl` (khai báo `configs/build/structure.toml` nếu cần; chỉ `:app` phụ thuộc impl). Domain: `SendHeartbeatUseCase` (trả `AppResult`) + repository interface; data `internal` (DTO, Retrofit API, repository bắt lỗi bằng `dataResultOf`). Không cần đổi gì ở `:business:*`.
   - `installationId`: UUID v4 sinh lần đầu, lưu `KeyValueStoreFactory.create("heartbeat")` (không dùng ANDROID_ID / ID phần cứng); cùng store lưu thời điểm gửi thành công gần nhất.
   - Body: `platform` = `android`, `flavor` từ `BuildConfig` (thêm key `FLAVOR_NAME` / dùng `BuildConfig.FLAVOR`), `appVersion` / `buildNumber` = versionName / versionCode, `osVersion` = `Build.VERSION.RELEASE`, `deviceModel` (cùng giá trị header `X-Device-Name`), `locale` = ngôn ngữ app đang dùng, `pushEnabled` = `NotificationManagerCompat.areNotificationsEnabled()`. Phần đọc thông tin máy do `:app` / impl cung cấp qua interface, ViewModel / UseCase không biết `Context`.

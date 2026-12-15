@@ -17,7 +17,9 @@ import okhttp3.Response
  * A `401` to a request that carried the token means the backend no longer knows the session: the local session is
  * removed and every `SessionCleaner` runs, once, on the application scope (no logout call: the token is already
  * invalid). The open screen stays as it is; the next action that needs sign-in asks for it again. A `401` to a request
- * without the token (signed out, or [SKIP_AUTH_HEADER]) does nothing.
+ * without the token (signed out, or [SKIP_AUTH_HEADER]) does nothing, and neither does a `401` to `v1/heartbeat`: that
+ * endpoint ignores a wrong token and must never sign the user out (backend `docs/api.md` §11.1), so this stays true even if
+ * the backend ever answers it.
  *
  * [clearSession] is `Lazy`: it ends up at the repository, which needs the `OkHttpClient` this interceptor belongs to.
  */
@@ -34,7 +36,7 @@ internal class BearerInterceptor @Inject constructor(
         }
         val token = tokenCache.current() ?: return chain.proceed(request)
         val response = chain.proceed(request.newBuilder().header(AUTHORIZATION, "$BEARER $token").build())
-        if (response.code == UNAUTHORIZED && tokenCache.clearIfCurrent(token)) {
+        if (response.code == UNAUTHORIZED && !request.url.encodedPath.endsWith(HEARTBEAT_PATH) && tokenCache.clearIfCurrent(token)) {
             scope.launch { clearSession.get()() }
         }
         return response
@@ -47,5 +49,8 @@ internal class BearerInterceptor @Inject constructor(
         /** Set by a request that must not carry the token (login); removed before the request is sent. */
         const val SKIP_AUTH_HEADER = "X-Skip-Auth"
         const val UNAUTHORIZED = 401
+
+        /** Last segments of the heartbeat endpoint; a `401` from it never ends the session. */
+        const val HEARTBEAT_PATH = "v1/heartbeat"
     }
 }
