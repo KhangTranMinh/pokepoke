@@ -478,7 +478,7 @@ Giữ nguyên `org.gradle.configuration-cache=true` và `kotlin.code.style=offic
 | Ruleset `protect-main` (id `28142956`) | GitHub: Settings → Rules → Rulesets | **Có được merge không**: bắt buộc PR, check `build` xanh... |
 | Cài đặt merge | GitHub: Settings → General → Pull Requests | Chỉ Create a merge commit, tự xóa branch sau merge |
 
-⚠️ **Đổi tên job `build` trong `ci.yml` → phải sửa ruleset cùng lúc**; nếu không, ruleset chờ một check không bao giờ xuất hiện → mọi PR bị khóa. Ruleset / cài đặt không nằm trong code: đổi qua web hoặc `gh api repos/KhangTranMinh/pokepoke/rulesets/28142956` (token cần quyền Administration).
+⚠️ **Đổi tên job `build` trong `ci.yml` → phải sửa ruleset cùng lúc**; nếu không, ruleset chờ một check không bao giờ xuất hiện → mọi PR bị khóa. Ruleset / cài đặt không nằm trong code: đổi qua web hoặc `gh api repos/KhangTranMinh/pokepoke-android/rulesets/28142956` (token cần quyền Administration).
 
 **Ruleset `protect-main`** (đã tạo 2026-11-26 bằng GitHub API; từ 2026-11-27 áp dụng cho `main` **và `release/**`** (§12.5), `do_not_enforce_on_create` của check `build` = true để tạo được branch release):
 - Bắt buộc PR, **0 approval** (PR do agent tạo bằng token của user → tác giả là user, GitHub không cho tự approve; "review" = user bấm merge).
