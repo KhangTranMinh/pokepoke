@@ -89,6 +89,10 @@
 - Đổi ngôn ngữ trong app **không cần restart** app.
 - Luôn dùng `strings.xml`, **không hardcode** chuỗi.
 
+### 3.4a. Giám sát
+
+- App gửi **heartbeat** cho backend (giai đoạn 10, T29) để dashboard của backend đếm thiết bị đang hoạt động theo flavor / phiên bản. Hợp đồng và lịch gửi: backend api.md §11. Không gửi dữ liệu cá nhân (id cài đặt là UUID ngẫu nhiên).
+
 ### 3.5. Navigation
 
 - **Push Pokémon ngẫu nhiên** (giai đoạn 8, T26): cứ mỗi khoảng thời gian (do backend quyết định, cấu hình theo flavor ở server; xem backend api.md §10) nhận một notification về một Pokémon ngẫu nhiên, đủ 4 flavor. Bấm vào → mở Details của Pokémon đó (chưa đăng nhập thì đăng nhập trước). Chỉ xin quyền hiển thị notification sau khi xong onboarding, hỏi một lần.
